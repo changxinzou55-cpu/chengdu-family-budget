@@ -460,7 +460,7 @@ function ScanPage({ household, month, onSave, onManual }: {
       setStatus("error"); setMessage("识别超过 90 秒已停止。可重试，或直接手动填写。" );
     }, 90_000);
     try {
-      const worker = await createWorker("chi_sim+eng", 1, {
+      const worker = await createWorker("eng+chi_sim", 1, {
         workerPath: "/ocr/worker.min.js",
         corePath: "/ocr",
         langPath: "/ocr/lang",

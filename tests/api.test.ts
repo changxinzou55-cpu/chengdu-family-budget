@@ -1,0 +1,231 @@
+import test, { afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { createServer, type Server } from "node:http";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import Database from "better-sqlite3";
+import { createApp } from "../src/server/app";
+import { openDatabase } from "../src/server/database";
+
+type Environment = { baseUrl: string; database: Database.Database; server: Server; directory: string };
+const environments: Environment[] = [];
+
+async function environment(database?: Database.Database): Promise<Environment> {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "chengdu-family-budget-"));
+  const db = database ?? openDatabase(path.join(directory, "ledger.sqlite"));
+  const server = createServer(createApp(db));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const result = { baseUrl: `http://127.0.0.1:${address.port}`, database: db, server, directory };
+  environments.push(result);
+  return result;
+}
+
+afterEach(async () => {
+  for (const current of environments.splice(0)) {
+    current.server.closeAllConnections();
+    await new Promise<void>((resolve) => current.server.close(() => resolve()));
+    current.database.close();
+    await rm(current.directory, { recursive: true, force: true });
+  }
+});
+
+function householdPayload(overrides: Record<string, unknown> = {}) {
+  return { name: "周家", householdSize: 2, memberNames: ["我", "家人"], monthlyBudget: "5000", ...overrides };
+}
+
+async function jsonRequest(env: Environment, route: string, options: RequestInit = {}) {
+  const response = await fetch(`${env.baseUrl}${route}`, options);
+  const payload = response.status === 204 ? null : await response.json();
+  return { response, payload };
+}
+
+async function createHousehold(env: Environment, overrides: Record<string, unknown> = {}) {
+  const { response, payload } = await jsonRequest(env, "/api/households", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(householdPayload(overrides)),
+  });
+  assert.equal(response.status, 201, JSON.stringify(payload));
+  return payload as { household: { id: string; name: string }; accessCode: string };
+}
+
+function auth(code: string, body?: unknown): RequestInit {
+  return {
+    headers: { Authorization: `Bearer ${code}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  };
+}
+
+const validExpense = (overrides: Record<string, unknown> = {}) => ({
+  amount: "12.34", category: "groceries", memberName: "我", merchant: "菜市场", note: "", date: "2024-02-29", ...overrides,
+});
+
+test("creates, joins and hashes a household access code", async () => {
+  const env = await environment();
+  const created = await createHousehold(env);
+  assert.match(created.accessCode, /^[A-Za-z0-9_-]{32}$/);
+  const row = env.database.prepare("SELECT access_code_hash FROM households WHERE id = ?").get(created.household.id) as { access_code_hash: string };
+  assert.match(row.access_code_hash, /^[a-f0-9]{64}$/);
+  assert.notEqual(row.access_code_hash, created.accessCode);
+  const joined = await jsonRequest(env, "/api/households/join", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessCode: created.accessCode }),
+  });
+  assert.equal(joined.response.status, 200);
+  assert.equal(joined.payload.household.id, created.household.id);
+  assert.equal("accessCode" in joined.payload, false);
+  const invalid = await jsonRequest(env, "/api/households/join", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessCode: "wrong-code" }),
+  });
+  assert.equal(invalid.response.status, 401);
+});
+
+test("requires household authentication and validates all expense fields", async () => {
+  const env = await environment();
+  const created = await createHousehold(env);
+  const missing = await jsonRequest(env, "/api/household");
+  assert.equal(missing.response.status, 401);
+  const invalidAmount = await jsonRequest(env, "/api/expenses", { ...auth(created.accessCode, validExpense({ amount: "0" })), method: "POST" });
+  assert.equal(invalidAmount.response.status, 400);
+  const invalidCategory = await jsonRequest(env, "/api/expenses", { ...auth(created.accessCode, validExpense({ category: "unknown" })), method: "POST" });
+  assert.equal(invalidCategory.response.status, 400);
+  const invalidMember = await jsonRequest(env, "/api/expenses", { ...auth(created.accessCode, validExpense({ memberName: "陌生人" })), method: "POST" });
+  assert.equal(invalidMember.response.status, 400);
+  const invalidDate = await jsonRequest(env, "/api/expenses", { ...auth(created.accessCode, validExpense({ date: "2023-02-29" })), method: "POST" });
+  assert.equal(invalidDate.response.status, 400);
+  const invalidFingerprint = await jsonRequest(env, "/api/expenses", { ...auth(created.accessCode, validExpense({ receiptFingerprint: "not-a-hash" })), method: "POST" });
+  assert.equal(invalidFingerprint.response.status, 400);
+  const invalidSettings = await jsonRequest(env, "/api/household", {
+    ...auth(created.accessCode, { name: "周家", householdSize: 2, memberNames: ["我"], allocations: {}, basket: [] }), method: "PUT",
+  });
+  assert.equal(invalidSettings.response.status, 400);
+  const invalidMonth = await jsonRequest(env, "/api/dashboard?month=2024-13", { headers: { Authorization: `Bearer ${created.accessCode}` } });
+  assert.equal(invalidMonth.response.status, 400);
+});
+
+test("CRUD, duplicate receipt protection and dashboard totals stay household scoped", async () => {
+  const env = await environment();
+  const first = await createHousehold(env, { monthlyBudget: "1000" });
+  const second = await createHousehold(env, { name: "隔壁家", householdSize: 1, memberNames: ["成员"] });
+  const fingerprint = "a".repeat(64);
+  const created = await jsonRequest(env, "/api/expenses", {
+    ...auth(first.accessCode, validExpense({ receiptFingerprint: fingerprint })), method: "POST",
+  });
+  assert.equal(created.response.status, 201);
+  const id = created.payload.expense.id as string;
+  const duplicate = await jsonRequest(env, "/api/expenses", {
+    ...auth(first.accessCode, validExpense({ receiptFingerprint: fingerprint })), method: "POST",
+  });
+  assert.equal(duplicate.response.status, 409);
+  assert.equal(duplicate.payload.code, "DUPLICATE_RECEIPT");
+  const otherHousehold = await jsonRequest(env, "/api/expenses", {
+    ...auth(second.accessCode, validExpense({ memberName: "成员", receiptFingerprint: fingerprint })), method: "POST",
+  });
+  assert.equal(otherHousehold.response.status, 201);
+
+  const isolated = await jsonRequest(env, "/api/expenses?month=2024-02", { headers: { Authorization: `Bearer ${second.accessCode}` } });
+  assert.equal(isolated.payload.expenses.length, 1);
+  assert.notEqual(isolated.payload.expenses[0].id, id);
+  const forbiddenEdit = await jsonRequest(env, `/api/expenses/${id}`, {
+    ...auth(second.accessCode, validExpense({ memberName: "成员" })), method: "PUT",
+  });
+  assert.equal(forbiddenEdit.response.status, 404);
+  const forbiddenDelete = await jsonRequest(env, `/api/expenses/${id}`, { headers: { Authorization: `Bearer ${second.accessCode}` }, method: "DELETE" });
+  assert.equal(forbiddenDelete.response.status, 404);
+
+  const update = await jsonRequest(env, `/api/expenses/${id}`, {
+    ...auth(first.accessCode, validExpense({ amount: "15.50", merchant: "更新后的商家", receiptFingerprint: fingerprint })), method: "PUT",
+  });
+  assert.equal(update.response.status, 200);
+  const dashboard = await jsonRequest(env, "/api/dashboard?month=2024-02", { headers: { Authorization: `Bearer ${first.accessCode}` } });
+  assert.equal(dashboard.payload.dashboard.totalCents, 1550);
+  assert.equal(dashboard.payload.dashboard.remainingCents, 98_450);
+  assert.equal(dashboard.payload.dashboard.categoryTotals.groceries, 1550);
+  assert.equal(dashboard.payload.dashboard.memberTotals["我"], 1550);
+
+  const deleted = await jsonRequest(env, `/api/expenses/${id}`, { headers: { Authorization: `Bearer ${first.accessCode}` }, method: "DELETE" });
+  assert.equal(deleted.response.status, 204);
+  const afterDelete = await jsonRequest(env, "/api/expenses", {
+    ...auth(first.accessCode, validExpense({ receiptFingerprint: fingerprint })), method: "POST",
+  });
+  assert.equal(afterDelete.response.status, 201);
+});
+
+test("saves monthly budgets independently and uses the household default for untouched months", async () => {
+  const env = await environment();
+  const created = await createHousehold(env, { monthlyBudget: "1250" });
+  const update = await jsonRequest(env, "/api/budgets/2024-03", {
+    ...auth(created.accessCode, { amount: "1600.50" }), method: "PUT",
+  });
+  assert.equal(update.response.status, 200);
+  const march = await jsonRequest(env, "/api/dashboard?month=2024-03", { headers: { Authorization: `Bearer ${created.accessCode}` } });
+  const february = await jsonRequest(env, "/api/dashboard?month=2024-02", { headers: { Authorization: `Bearer ${created.accessCode}` } });
+  assert.equal(march.payload.dashboard.budgetCents, 160_050);
+  assert.equal(february.payload.dashboard.budgetCents, 125_000);
+});
+
+test("CSV export neutralizes spreadsheet formulas and omits access codes", async () => {
+  const env = await environment();
+  const created = await createHousehold(env);
+  await jsonRequest(env, "/api/expenses", {
+    ...auth(created.accessCode, validExpense({ merchant: "=HYPERLINK(\"https://example.invalid\")", note: "+SUM(1,1)" })), method: "POST",
+  });
+  const response = await fetch(`${env.baseUrl}/api/export.csv`, { headers: { Authorization: `Bearer ${created.accessCode}` } });
+  assert.equal(response.status, 200);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]);
+  const csv = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+  assert.match(csv, /'=HYPERLINK/);
+  assert.match(csv, /'\+SUM/);
+  assert.equal(csv.includes(created.accessCode), false);
+});
+
+test("persists ledger data between database connections", async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "chengdu-family-persist-"));
+  const filename = path.join(directory, "ledger.sqlite");
+  const firstDatabase = openDatabase(filename);
+  const firstEnv = await environment(firstDatabase);
+  const created = await createHousehold(firstEnv);
+  const saved = await jsonRequest(firstEnv, "/api/expenses", {
+    ...auth(created.accessCode, validExpense({ amount: "25.00" })), method: "POST",
+  });
+  assert.equal(saved.response.status, 201);
+  firstEnv.server.closeAllConnections();
+  await new Promise<void>((resolve) => firstEnv.server.close(() => resolve()));
+  firstDatabase.close();
+  environments.splice(environments.indexOf(firstEnv), 1);
+  const secondDatabase = openDatabase(filename);
+  const secondEnv = await environment(secondDatabase);
+  const summary = await jsonRequest(secondEnv, "/api/dashboard?month=2024-02", { headers: { Authorization: `Bearer ${created.accessCode}` } });
+  assert.equal(summary.payload.dashboard.totalCents, 2500);
+  assert.equal(summary.payload.dashboard.expenseCount, 1);
+  await rm(directory, { recursive: true, force: true });
+  environments.splice(environments.indexOf(secondEnv), 1);
+  secondEnv.server.closeAllConnections();
+  await new Promise<void>((resolve) => secondEnv.server.close(() => resolve()));
+  secondDatabase.close();
+});
+
+test("rate limits household creation and failed access attempts", async () => {
+  const env = await environment();
+  for (let index = 0; index < 5; index += 1) {
+    const result = await jsonRequest(env, "/api/households", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(householdPayload({ name: `家庭${index}` })),
+    });
+    assert.equal(result.response.status, 201);
+  }
+  const limitedCreate = await jsonRequest(env, "/api/households", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(householdPayload()),
+  });
+  assert.equal(limitedCreate.response.status, 429);
+  for (let index = 0; index < 15; index += 1) {
+    const result = await jsonRequest(env, "/api/households/join", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessCode: "invalid" }),
+    });
+    assert.equal(result.response.status, 401);
+  }
+  const limitedAuth = await jsonRequest(env, "/api/households/join", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessCode: "invalid" }),
+  });
+  assert.equal(limitedAuth.response.status, 429);
+});

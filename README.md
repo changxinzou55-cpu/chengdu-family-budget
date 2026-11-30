@@ -48,3 +48,5 @@ npm run build
 ```
 
 测试覆盖金额/日期/分类分配/菜篮子纯计算、收据金额解析、家庭授权隔离、CRUD、SQLite 重启持久化、重复票据和 CSV 公式防护。
+
+本地中文 OCR shell smoke 需先在虚拟环境中安装测试用 Python 依赖：`python3 -m venv "$HOME/.cache/chengdu-family-budget-ocr/venv"`、`"$HOME/.cache/chengdu-family-budget-ocr/venv/bin/python" -m pip install -r scripts/requirements-ocr-smoke.txt`，然后用 `PYTHON="$HOME/.cache/chengdu-family-budget-ocr/venv/bin/python" npm run ocr:smoke` 运行。脚本会将 Noto CJK 字体和生成的小票保存在同一缓存目录，不会加入仓库；可用 `PYTHON` 指定安装了 Pillow 的解释器。

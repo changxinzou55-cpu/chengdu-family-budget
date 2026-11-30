@@ -41,6 +41,50 @@ test("reports multiple equally plausible totals instead of guessing", () => {
   assert.deepEqual(result.candidates.sort((a, b) => a - b), [1000, 1200]);
 });
 
+test("does not treat a subtotal as the receipt total", () => {
+  const result = parseReceiptAmount("SUBTOTAL 20.00\nDiscount 5.00");
+  assert.equal(result.status, "not-found");
+  assert.equal(result.amountCents, null);
+});
+
+test("parses correctly grouped thousands and rejects decimal-comma ambiguity", () => {
+  assert.equal(parseReceiptAmount("TOTAL 1,234.56").amountCents, 123456);
+  assert.equal(parseReceiptAmount("TOTAL 12,34").status, "not-found");
+});
+
+test("rejects malformed decimals, oversized values and date-like totals without partial matches", () => {
+  for (const text of ["TOTAL 12.345", "TOTAL 10000001", "TOTAL 2026-11-23", "TOTAL 2026年11月23日"]) {
+    const result = parseReceiptAmount(text);
+    assert.equal(result.status, "not-found", text);
+    assert.equal(result.amountCents, null, text);
+  }
+});
+
+test("does not use item counts or quantity labels as amounts", () => {
+  for (const text of ["TOTAL ITEMS 3", "TOTAL COUNT 3", "商品数量 3", "总计商品数量 3"]) {
+    assert.equal(parseReceiptAmount(text).status, "not-found", text);
+  }
+});
+
+test("ignores tender and change before a same-line payable amount", () => {
+  const result = parseReceiptAmount("实收100 找零80 应付20");
+  assert.equal(result.status, "found");
+  assert.equal(result.amountCents, 2000);
+});
+
+test("supports OCR whitespace inside Chinese payment labels", () => {
+  const result = parseReceiptAmount("实 付 金 额：33.00");
+  assert.equal(result.status, "found");
+  assert.equal(result.amountCents, 3300);
+});
+
+test("does not absorb the next label or choose between same-line totals", () => {
+  assert.equal(parseReceiptAmount("应付金额 日期 2026-11-23 电话 13800138000").status, "not-found");
+  const result = parseReceiptAmount("TOTAL 20 合计 15");
+  assert.equal(result.status, "ambiguous");
+  assert.deepEqual(result.candidates.sort((a, b) => a - b), [1500, 2000]);
+});
+
 test("returns empty result for unrelated text and invalid amount", () => {
   assert.deepEqual(parseReceiptAmount("欢迎再次光临"), {
     amountCents: null,

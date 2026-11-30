@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { createWorker, type Worker } from "tesseract.js";
+import { createWorker } from "tesseract.js";
 import {
   CATEGORIES,
   CATEGORY_LABELS,
@@ -20,6 +20,7 @@ import {
   type Household,
 } from "../shared/domain";
 import { parseReceiptAmount } from "../shared/receipt-parser";
+import { ScanTaskController, type ScanTaskToken } from "../shared/scan-task";
 
 type Page = "overview" | "expenses" | "scan" | "budget" | "family";
 type Notice = { kind: "success" | "error" | "info"; text: string };
@@ -277,7 +278,11 @@ function App() {
         {loading && !dashboard ? <div className="loading-state"><span className="spinner" />正在打开家庭账本…</div> : <>
           {page === "overview" && <OverviewPage month={month} household={household} dashboard={dashboard} expenses={expenses} onPage={setPage} onAdd={() => setExpenseDraft(blankDraft(household))} onEdit={setEditingExpense} />}
           {page === "expenses" && <ExpensesPage month={month} expenses={expenses} household={household} onAdd={() => setExpenseDraft(blankDraft(household))} onEdit={setEditingExpense} onDelete={deleteExpense} />}
-          {page === "scan" && <ScanPage household={household} month={month} onSave={saveExpense} onManual={() => setExpenseDraft(blankDraft(household))} />}
+          {page === "scan" && <ScanPage household={household} month={month} onSave={async (draft, id) => {
+            const expenseMonth = draft.date.slice(0, 7);
+            await saveExpense(draft, id);
+            if (expenseMonth !== month) setNotice({ kind: "success", text: `已记入 ${expenseMonth} 月；当前仍显示 ${month} 月。` });
+          }} onManual={() => setExpenseDraft(blankDraft(household))} />}
           {page === "budget" && <BudgetPage month={month} household={household} dashboard={dashboard} expenses={expenses} onSaveBudget={async (amount) => { await api(`/api/budgets/${month}`, code, { method: "PUT", body: JSON.stringify({ amount }) }); setNotice({ kind: "success", text: `${month} 月预算已更新` }); await reload(); }} onSaveHousehold={updateHousehold} />}
           {page === "family" && <FamilyPage household={household} onSave={updateHousehold} onRevealCode={() => setCodeDialog("reveal")} onExport={async () => {
             try {
@@ -414,13 +419,22 @@ function ScanPage({ household, month, onSave, onManual }: {
   const [preview, setPreview] = useState("");
   const [ocrText, setOcrText] = useState("");
   const [amount, setAmount] = useState("");
+  const [category, setCategory] = useState<Category>("groceries");
+  const [memberName, setMemberName] = useState(household.memberNames[0] ?? "");
+  const [merchant, setMerchant] = useState("");
+  const [note, setNote] = useState("");
+  const [date, setDate] = useState(chinaDate());
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [fingerprint, setFingerprint] = useState<string | null>(null);
+  const [fingerprintPending, setFingerprintPending] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState<"idle" | "working" | "ready" | "error">("idle");
   const [message, setMessage] = useState("");
-  const workerRef = useRef<Worker | null>(null);
-  const cancelledRef = useRef(false);
-  const timeoutRef = useRef<number | null>(null);
+  const taskControllerRef = useRef(new ScanTaskController());
+  const activeTaskRef = useRef<{ token: ScanTaskToken; timeoutId: number } | null>(null);
+  const selectedFileRef = useRef<File | null>(null);
+  const fileGenerationRef = useRef(0);
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const reselectRef = useRef<HTMLInputElement>(null);
@@ -432,33 +446,67 @@ function ScanPage({ household, month, onSave, onManual }: {
     return () => URL.revokeObjectURL(url);
   }, [file]);
   useEffect(() => () => {
-    cancelledRef.current = true;
-    if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
-    void workerRef.current?.terminate();
+    const active = activeTaskRef.current;
+    if (active) {
+      window.clearTimeout(active.timeoutId);
+      taskControllerRef.current.invalidate(active.token);
+      activeTaskRef.current = null;
+    } else {
+      taskControllerRef.current.invalidate();
+    }
+    fileGenerationRef.current += 1;
+    selectedFileRef.current = null;
   }, []);
+
+  const invalidateActiveRun = () => {
+    const active = activeTaskRef.current;
+    if (active) {
+      window.clearTimeout(active.timeoutId);
+      if (activeTaskRef.current?.token === active.token) activeTaskRef.current = null;
+      taskControllerRef.current.invalidate(active.token);
+    } else {
+      taskControllerRef.current.invalidate();
+    }
+  };
 
   const selectFile = async (selected: File | undefined) => {
     if (!selected) return;
+    invalidateActiveRun();
+    const generation = ++fileGenerationRef.current;
+    selectedFileRef.current = null;
+    setFile(null); setOcrText(""); setAmount(""); setFingerprint(null); setFingerprintPending(false); setMessage(""); setProgress(0);
+    setCategory("groceries"); setMemberName(household.memberNames[0] ?? ""); setMerchant(""); setNote(""); setDate(chinaDate());
     if (!/^(image\/jpeg|image\/png|image\/webp)$/.test(selected.type)) { setMessage("请选择 JPEG、PNG 或 WebP 图片。"); setStatus("error"); return; }
     if (selected.size > 10 * 1024 * 1024) { setMessage("图片不能超过 10 MB，请先压缩后再试。"); setStatus("error"); return; }
-    setFile(selected); setOcrText(""); setAmount(""); setFingerprint(null); setMessage(""); setStatus("idle");
+    selectedFileRef.current = selected;
+    setFile(selected); setStatus("idle"); setFingerprintPending(true);
     try {
       const digest = sha256(new Uint8Array(await selected.arrayBuffer()));
+      if (generation !== fileGenerationRef.current || selectedFileRef.current !== selected) return;
       setFingerprint(Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""));
-    } catch { setMessage("图片指纹计算失败。仍可手动填写，但这张小票暂不能检查重复。"); }
+      setFingerprintPending(false);
+    } catch {
+      if (generation === fileGenerationRef.current && selectedFileRef.current === selected) {
+        setFingerprintPending(false);
+        setMessage("图片指纹计算失败。仍可手动填写，但这张小票暂不能检查重复。");
+      }
+    }
   };
 
   const runOCR = async () => {
-    if (!file) return;
-    cancelledRef.current = false;
+    const selected = selectedFileRef.current;
+    if (!selected) return;
+    const generation = fileGenerationRef.current;
+    const token = taskControllerRef.current.begin();
     setStatus("working"); setProgress(0); setMessage("识别在此设备本地进行，图片不会上传。");
-    let expired = false;
-    timeoutRef.current = window.setTimeout(() => {
-      expired = true;
-      cancelledRef.current = true;
-      void workerRef.current?.terminate(); workerRef.current = null;
-      setStatus("error"); setMessage("识别超过 90 秒已停止。可重试，或直接手动填写。" );
+    const timeoutId = window.setTimeout(() => {
+      if (!taskControllerRef.current.invalidate(token)) return;
+      if (activeTaskRef.current?.token === token) activeTaskRef.current = null;
+      if (generation === fileGenerationRef.current && selectedFileRef.current === selected) {
+        setStatus("error"); setMessage("识别超过 90 秒已停止。可重试，或直接手动填写。");
+      }
     }, 90_000);
+    activeTaskRef.current = { token, timeoutId };
     try {
       const worker = await createWorker("eng+chi_sim", 1, {
         workerPath: "/ocr/worker.min.js",
@@ -467,15 +515,17 @@ function ScanPage({ household, month, onSave, onManual }: {
         workerBlobURL: false,
         cacheMethod: "none",
         logger: ({ status: workerStatus, progress: workerProgress }) => {
+          if (!taskControllerRef.current.isCurrent(token) || generation !== fileGenerationRef.current || selectedFileRef.current !== selected) return;
           if (workerStatus === "recognizing text") setProgress(Math.round(workerProgress * 100));
           else if (workerStatus) setMessage(workerStatus === "loading language traineddata" ? "正在加载本地中文识别数据…" : "正在准备本地识别…");
         },
       });
-      if (expired || cancelledRef.current) { await worker.terminate(); return; }
-      workerRef.current = worker;
-      const image = await resizedImage(file);
+      if (!taskControllerRef.current.attach(token, worker)) return;
+      if (generation !== fileGenerationRef.current || selectedFileRef.current !== selected) return;
+      const image = await resizedImage(selected);
+      if (!taskControllerRef.current.isCurrent(token) || generation !== fileGenerationRef.current || selectedFileRef.current !== selected) return;
       const { data } = await worker.recognize(image);
-      if (expired || cancelledRef.current) return;
+      if (!taskControllerRef.current.isCurrent(token) || generation !== fileGenerationRef.current || selectedFileRef.current !== selected) return;
       setOcrText(data.text);
       const parsed = parseReceiptAmount(data.text);
       if (parsed.status === "found" && parsed.amountCents !== null) {
@@ -488,43 +538,72 @@ function ScanPage({ household, month, onSave, onManual }: {
       }
       setStatus("ready");
     } catch {
-      if (!expired && !cancelledRef.current) { setStatus("error"); setMessage("本地识别暂不可用。图片不会上传，可直接手动填写金额和商家。"); }
+      if (taskControllerRef.current.isCurrent(token) && generation === fileGenerationRef.current && selectedFileRef.current === selected) {
+        setStatus("error"); setMessage("本地识别暂不可用。图片不会上传，可直接手动填写金额和商家。");
+      }
     } finally {
-      if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-      const worker = workerRef.current;
-      workerRef.current = null;
-      if (worker) await worker.terminate();
+      window.clearTimeout(timeoutId);
+      if (activeTaskRef.current?.token === token) activeTaskRef.current = null;
+      const worker = taskControllerRef.current.finish(token);
+      if (worker) await Promise.resolve().then(() => worker.terminate()).catch(() => undefined);
     }
   };
 
   const cancelOCR = () => {
-    cancelledRef.current = true;
-    if (timeoutRef.current !== null) window.clearTimeout(timeoutRef.current);
-    timeoutRef.current = null;
-    void workerRef.current?.terminate(); workerRef.current = null;
+    invalidateActiveRun();
     setStatus("idle"); setMessage("识别已取消。你可以重试或手动录入。");
   };
+  const removeSelectedFile = () => {
+    invalidateActiveRun();
+    fileGenerationRef.current += 1;
+    selectedFileRef.current = null;
+    setFile(null); setOcrText(""); setAmount(""); setFingerprint(null); setFingerprintPending(false); setProgress(0);
+    setCategory("groceries"); setMemberName(household.memberNames[0] ?? ""); setMerchant(""); setNote(""); setDate(chinaDate());
+    setStatus("idle"); setMessage("");
+  };
   const confirmExpense = async () => {
+    if (savingRef.current) return;
     if (moneyToCents(amount) === null) { setMessage("请填写有效金额后再确认。小票不会自动保存为支出。"); return; }
+    if (!date) { setMessage("请选择这笔支出的日期。"); return; }
+    savingRef.current = true;
+    setSaving(true);
     try {
-      await onSave({ amount, category: "groceries", memberName: household.memberNames[0] ?? "我", merchant: "", note: "", date: chinaDate(), receiptFingerprint: fingerprint });
-      setFile(null); setOcrText(""); setAmount(""); setFingerprint(null); setStatus("idle"); setMessage("已确认并记入支出。");
+      await onSave({ amount, category, memberName, merchant, note, date, receiptFingerprint: fingerprint });
+      fileGenerationRef.current += 1;
+      selectedFileRef.current = null;
+      setFile(null); setOcrText(""); setAmount(""); setMerchant(""); setNote(""); setDate(chinaDate()); setFingerprint(null); setFingerprintPending(false); setStatus("idle"); setMessage("已确认并记入支出。");
     } catch (caught) {
       setMessage(caught instanceof Error ? caught.message : "保存失败，请重试");
       setStatus("error");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
   return <>
     <PageTitle eyebrow="RECEIPT · ON-DEVICE OCR" title="小票先识别，再由你确认。" note="识别在当前设备本地运行。未确认之前，不会写入家庭账本。" right={<span className="local-badge"><span />本地处理</span>} />
-    <section className="scan-layout"><div className="scan-main panel"><div className="scan-step"><span className="step-number">01</span><div><h3>选择一张购物小票</h3><p>支持 JPEG、PNG、WebP，单张不超过 10 MB。</p></div></div><input ref={reselectRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} />{status === "error" && !file && <div className="scan-message message-error"><Icon name="alert" size={17} /><span>{message}</span></div>}
-      {!file ? <div className="upload-drop"><div className="upload-symbol"><Icon name="camera" size={26} /></div><strong>拍下小票，或选择已有照片</strong><p>图片仅在当前设备上识别，不会上传或保存到服务器。</p><div className="upload-actions"><button className="button button-primary" onClick={() => cameraRef.current?.click()}><Icon name="camera" size={17} />打开相机</button><button className="button button-secondary" onClick={() => uploadRef.current?.click()}>选择照片</button></div><input ref={cameraRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /><input ref={uploadRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /><span className="upload-divider">摄像头不可用？也可以直接手动记账。</span><button className="text-button" onClick={onManual}>手动填写支出 <Icon name="arrow" size={14} /></button></div> : <div className="receipt-workspace"><div className="receipt-preview">{preview && <img src={preview} alt="所选小票预览" />}<button className="remove-image icon-button" aria-label="移除图片" onClick={() => { setFile(null); setStatus("idle"); setOcrText(""); setAmount(""); }}><Icon name="close" /></button></div><div className="receipt-actions"><div className="receipt-file-name"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB · 图片不会上传</span></div><button className="button button-primary" disabled={status === "working"} onClick={() => void runOCR()}>{status === "working" ? "识别中…" : status === "ready" ? "重新识别" : "开始本地识别"}<Icon name="spark" size={16} /></button><button className="text-button" onClick={() => reselectRef.current?.click()}>重新选择</button></div>{status === "working" && <div className="ocr-progress"><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><span>{progress}%</span><button className="text-button" onClick={cancelOCR}>取消</button></div>}
-      {status !== "idle" && message && <div className={`scan-message ${status === "error" ? "message-error" : ""}`}><Icon name={status === "error" ? "alert" : "spark"} size={17} /><span>{message}</span></div>}
-      {(status === "ready" || status === "error" || ocrText) && <div className="scan-review"><label>候选金额（元）<div className="input-prefix amount-input"><span>¥</span><input type="number" min="0.01" max="1000000" step="0.01" placeholder="需人工核对" value={amount} onChange={(event) => setAmount(event.target.value)} /></div></label><label>识别到的文字<textarea rows={6} value={ocrText} onChange={(event) => setOcrText(event.target.value)} placeholder="识别文字会显示在这里" /></label><p className="review-note"><Icon name="alert" size={15} />请对照图片确认金额。识别结果可能有误，不会自动记账。</p><button className="button button-primary button-wide" onClick={() => void confirmExpense()} disabled={status === "working"}><Icon name="check" size={17} />核对无误，确认记账</button></div>}
+    <section className="scan-layout"><div className="scan-main panel"><div className="scan-step"><span className="step-number">01</span><div><h3>选择一张购物小票</h3><p>支持 JPEG、PNG、WebP，单张不超过 10 MB。</p></div></div>
+      <input ref={reselectRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={status === "working" || saving} onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+      {status === "error" && !file && <div className="scan-message message-error"><Icon name="alert" size={17} /><span>{message}</span></div>}
+      {!file ? <div className="upload-drop"><div className="upload-symbol"><Icon name="camera" size={26} /></div><strong>拍下小票，或选择已有照片</strong><p>图片仅在当前设备上识别，不会上传或保存到服务器。</p><div className="upload-actions"><button className="button button-primary" disabled={saving} onClick={() => cameraRef.current?.click()}><Icon name="camera" size={17} />打开相机</button><button className="button button-secondary" disabled={saving} onClick={() => uploadRef.current?.click()}>选择照片</button></div><input ref={cameraRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={saving} onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /><input ref={uploadRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /><span className="upload-divider">摄像头不可用？也可以直接手动记账。</span><button className="text-button" onClick={onManual}>手动填写支出 <Icon name="arrow" size={14} /></button></div> : <div className="receipt-workspace"><div className="receipt-preview">{preview && <img src={preview} alt="所选小票预览" />}<button className="remove-image icon-button" aria-label="移除图片" disabled={status === "working" || saving} onClick={removeSelectedFile}><Icon name="close" /></button></div><div className="receipt-actions"><div className="receipt-file-name"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB · 图片不会上传</span></div><button className="button button-primary" disabled={status === "working" || saving} onClick={() => void runOCR()}>{status === "working" ? "识别中…" : status === "ready" ? "重新识别" : "开始本地识别"}<Icon name="spark" size={16} /></button><button className="text-button" disabled={status === "working" || saving} onClick={() => reselectRef.current?.click()}>重新选择</button></div>{status === "working" && <div className="ocr-progress"><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><span>{progress}%</span><button className="text-button" onClick={cancelOCR}>取消</button></div>}
+      {message && <div className={`scan-message ${status === "error" ? "message-error" : ""}`}><Icon name={status === "error" ? "alert" : "spark"} size={17} /><span>{message}</span></div>}
+      {file && status !== "working" && <div className="scan-review">
+        <label>候选金额（元）<div className="input-prefix amount-input"><span>¥</span><input type="number" min="0.01" max="1000000" step="0.01" placeholder="需人工核对" value={amount} onChange={(event) => setAmount(event.target.value)} /></div></label>
+        <div className="review-fields">
+          <label>分类<select value={category} onChange={(event) => setCategory(event.target.value as Category)}>{CATEGORIES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label>
+          <label>成员<select value={memberName} onChange={(event) => setMemberName(event.target.value)}>{household.memberNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+          <label>支出日期<input type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></label>
+          <label>商家（可选）<input value={merchant} onChange={(event) => setMerchant(event.target.value)} maxLength={80} /></label>
+          <label>备注（可选）<input value={note} onChange={(event) => setNote(event.target.value)} maxLength={160} /></label>
+        </div>
+        <label>识别到的文字<textarea rows={6} value={ocrText} onChange={(event) => setOcrText(event.target.value)} placeholder="识别文字会显示在这里" /></label>
+        <p className="review-note"><Icon name="alert" size={15} />请对照图片确认金额。识别结果可能有误，不会自动记账。</p>
+        <button className="button button-primary button-wide" onClick={() => void confirmExpense()} disabled={saving || fingerprintPending}><Icon name="check" size={17} />{saving ? "保存中…" : fingerprintPending ? "正在计算图片指纹…" : "核对无误，确认记账"}</button>
+      </div>}
       </div>}
     </div><aside className="scan-aside"><article className="panel scan-security"><div className="aside-icon"><Icon name="lock" size={18} /></div><h3>图片留在本地</h3><p>识别使用浏览器内的 Tesseract 引擎。小票图片不会上传，也不会保存进账本。</p><div className="security-list"><span><Icon name="check" size={14} />中文简体 + 英文</span><span><Icon name="check" size={14} />仅保存确认后的字段</span><span><Icon name="check" size={14} />用图片指纹发现重复票据</span></div></article><article className="panel scan-how"><p className="eyebrow">HOW IT WORKS</p><h3>三步完成记录</h3><ol><li><span>1</span><div><strong>选择或拍摄</strong><small>图片只用于当前识别。</small></div></li><li><span>2</span><div><strong>核对候选金额</strong><small>不确定时留空，不猜金额。</small></div></li><li><span>3</span><div><strong>确认后记账</strong><small>确认前不会保存任何支出。</small></div></li></ol></article><article className="panel scan-manual"><span className="manual-mini-icon"><Icon name="edit" size={16} /></span><div><strong>识别不了也没关系</strong><p>随时可以手动填写，不影响正常记账。</p></div><button className="small-link" onClick={onManual}>手动记账 <Icon name="arrow" size={14} /></button></article></aside></section>
-    <p className="footnote-line"><Icon name="calendar" size={14} />本次确认的支出将记入所选月份 {month}，日期默认为中国标准时间今天。</p>
+    <p className="footnote-line"><Icon name="calendar" size={14} />当前账期为 {month}；本次日期 {date}，将按日期归入 {date.slice(0, 7)} 月。</p>
   </>;
 }
 

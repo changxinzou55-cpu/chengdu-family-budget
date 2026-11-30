@@ -223,6 +223,10 @@ export function createApp(database: Database.Database) {
     response.setHeader("X-Frame-Options", "DENY");
     next();
   });
+  app.use("/api", (_, response, next) => {
+    response.setHeader("Cache-Control", "no-store");
+    next();
+  });
   app.use(express.json({ limit: "32kb", strict: true }));
 
   app.get("/api/health", (_, response) => response.json({ ok: true }));
@@ -298,9 +302,19 @@ export function createApp(database: Database.Database) {
       const memberNames = parseMembers(input?.memberNames, householdSize);
       const allocations = parseAllocations(input?.allocations);
       const basket = parseBasket(input?.basket);
-      database.prepare(`UPDATE households SET name = ?, member_names_json = ?, household_size = ?, allocations_json = ?, basket_json = ? WHERE id = ?`)
-        .run(name, JSON.stringify(memberNames), householdSize, JSON.stringify(allocations), JSON.stringify(basket), household.id);
-      const row = database.prepare("SELECT * FROM households WHERE id = ?").get(household.id) as HouseholdRow;
+      const updateHousehold = database.transaction(() => {
+        const referencedMembers = database.prepare("SELECT DISTINCT member_name FROM expenses WHERE household_id = ?")
+          .all(household.id) as Array<{ member_name: string }>;
+        const removedMembers = [...new Set(referencedMembers.map(({ member_name }) => member_name))]
+          .filter((memberName) => !memberNames.includes(memberName));
+        if (removedMembers.length > 0) {
+          throw new ApiError(409, `请先将已有支出记录重新分配，再删除或重命名成员：${removedMembers.join("、")}`);
+        }
+        database.prepare(`UPDATE households SET name = ?, member_names_json = ?, household_size = ?, allocations_json = ?, basket_json = ? WHERE id = ?`)
+          .run(name, JSON.stringify(memberNames), householdSize, JSON.stringify(allocations), JSON.stringify(basket), household.id);
+        return database.prepare("SELECT * FROM households WHERE id = ?").get(household.id) as HouseholdRow;
+      });
+      const row = updateHousehold();
       response.json({ household: publicHousehold(row) });
     } catch (error) {
       next(error);
@@ -329,12 +343,12 @@ export function createApp(database: Database.Database) {
         ORDER BY spent_on DESC, created_at DESC`).all(household.id, start, end) as Record<string, unknown>[];
       const totalCents = expenses.reduce((sum, row) => sum + (row.amount_cents as number), 0);
       const categoryTotals = Object.fromEntries(CATEGORIES.map(({ id }) => [id, 0])) as Record<Category, number>;
-      const memberTotals: Record<string, number> = {};
+      const memberTotals = new Map<string, number>();
       for (const row of expenses) {
         const category = row.category as Category;
         const member = row.member_name as string;
         categoryTotals[category] += row.amount_cents as number;
-        memberTotals[member] = (memberTotals[member] ?? 0) + (row.amount_cents as number);
+        memberTotals.set(member, (memberTotals.get(member) ?? 0) + (row.amount_cents as number));
       }
       const savedBudget = database.prepare("SELECT amount_cents FROM monthly_budgets WHERE household_id = ? AND month = ?")
         .get(household.id, month) as { amount_cents: number } | undefined;
@@ -347,7 +361,7 @@ export function createApp(database: Database.Database) {
           remainingCents: budgetCents - totalCents,
           expenseCount: expenses.length,
           categoryTotals,
-          memberTotals,
+          memberTotals: Object.fromEntries(memberTotals),
           recentExpenses: expenses.slice(0, 8).map(expenseFromRow),
         },
       });

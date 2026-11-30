@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "concurrently -k \"tsx watch src/server/index.ts\" \"vite\"",
     "build": "vite build && node scripts/copy-ocr-assets.mjs && esbuild src/server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.js",
+    "ocr:smoke": "node --import tsx scripts/chinese-ocr-smoke.mjs",
     "start": "node dist/server/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

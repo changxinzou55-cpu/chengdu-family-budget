@@ -85,6 +85,12 @@ test("requires household authentication and validates all expense fields", async
   const created = await createHousehold(env);
   const missing = await jsonRequest(env, "/api/household");
   assert.equal(missing.response.status, 401);
+  assert.equal(missing.response.headers.get("cache-control"), "no-store");
+  assert.equal(missing.response.headers.get("x-frame-options"), "DENY");
+  const dashboardHeaders = await jsonRequest(env, "/api/dashboard?month=2024-02", {
+    headers: { Authorization: `Bearer ${created.accessCode}` },
+  });
+  assert.equal(dashboardHeaders.response.headers.get("cache-control"), "no-store");
   const invalidAmount = await jsonRequest(env, "/api/expenses", { ...auth(created.accessCode, validExpense({ amount: "0" })), method: "POST" });
   assert.equal(invalidAmount.response.status, 400);
   const invalidCategory = await jsonRequest(env, "/api/expenses", { ...auth(created.accessCode, validExpense({ category: "unknown" })), method: "POST" });
@@ -162,6 +168,54 @@ test("saves monthly budgets independently and uses the household default for unt
   const february = await jsonRequest(env, "/api/dashboard?month=2024-02", { headers: { Authorization: `Bearer ${created.accessCode}` } });
   assert.equal(march.payload.dashboard.budgetCents, 160_050);
   assert.equal(february.payload.dashboard.budgetCents, 125_000);
+});
+
+test("blocks renaming or removing members with expenses in any month but permits unused replacements", async () => {
+  const env = await environment();
+  const created = await createHousehold(env);
+  const historicExpense = await jsonRequest(env, "/api/expenses", {
+    ...auth(created.accessCode, validExpense({ date: "2023-12-15", memberName: "我" })), method: "POST",
+  });
+  assert.equal(historicExpense.response.status, 201);
+
+  const current = await jsonRequest(env, "/api/household", { headers: { Authorization: `Bearer ${created.accessCode}` } });
+  const unusedMemberRemoval = await jsonRequest(env, "/api/household", {
+    ...auth(created.accessCode, { ...current.payload.household, memberNames: ["我", "新成员"] }), method: "PUT",
+  });
+  assert.equal(unusedMemberRemoval.response.status, 200);
+  assert.deepEqual(unusedMemberRemoval.payload.household.memberNames, ["我", "新成员"]);
+
+  const referencedMemberRemoval = await jsonRequest(env, "/api/household", {
+    ...auth(created.accessCode, { ...unusedMemberRemoval.payload.household, householdSize: 1, memberNames: ["新成员"] }), method: "PUT",
+  });
+  assert.equal(referencedMemberRemoval.response.status, 409);
+  assert.match(referencedMemberRemoval.payload.error, /重新分配/);
+
+  const referencedMemberRename = await jsonRequest(env, "/api/household", {
+    ...auth(created.accessCode, { ...unusedMemberRemoval.payload.household, memberNames: ["改名", "新成员"] }), method: "PUT",
+  });
+  assert.equal(referencedMemberRename.response.status, 409);
+  assert.match(referencedMemberRename.payload.error, /重新分配/);
+
+  const unchanged = await jsonRequest(env, "/api/household", { headers: { Authorization: `Bearer ${created.accessCode}` } });
+  assert.deepEqual(unchanged.payload.household.memberNames, ["我", "新成员"]);
+});
+
+test("aggregates special member names as ordinary own properties", async () => {
+  const env = await environment();
+  const created = await createHousehold(env, { householdSize: 2, memberNames: ["__proto__", "constructor"] });
+  for (const [memberName, amount] of [["__proto__", "12.50"], ["constructor", "7.25"]]) {
+    const saved = await jsonRequest(env, "/api/expenses", {
+      ...auth(created.accessCode, validExpense({ memberName, amount })), method: "POST",
+    });
+    assert.equal(saved.response.status, 201);
+  }
+  const dashboard = await jsonRequest(env, "/api/dashboard?month=2024-02", { headers: { Authorization: `Bearer ${created.accessCode}` } });
+  const memberTotals = dashboard.payload.dashboard.memberTotals as Record<string, number>;
+  assert.equal(Object.hasOwn(memberTotals, "__proto__"), true);
+  assert.equal(Object.hasOwn(memberTotals, "constructor"), true);
+  assert.equal(memberTotals["__proto__"], 1250);
+  assert.equal(memberTotals.constructor, 725);
 });
 
 test("CSV export neutralizes spreadsheet formulas and omits access codes", async () => {

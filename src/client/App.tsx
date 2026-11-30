@@ -19,10 +19,11 @@ import {
   type Expense,
   type Household,
 } from "../shared/domain";
+import { SpendingMap } from "./SpendingMap";
 import { parseReceiptAmount } from "../shared/receipt-parser";
 import { ScanTaskController, type ScanTaskToken } from "../shared/scan-task";
 
-type Page = "overview" | "expenses" | "scan" | "budget" | "family";
+type Page = "overview" | "expenses" | "scan" | "budget" | "map" | "family";
 type Notice = { kind: "success" | "error" | "info"; text: string };
 type ExpenseDraft = {
   amount: string;
@@ -39,6 +40,7 @@ const navItems: Array<{ id: Page; label: string; icon: string }> = [
   { id: "expenses", label: "支出明细", icon: "list" },
   { id: "scan", label: "票据识别", icon: "scan" },
   { id: "budget", label: "预算参考", icon: "chart" },
+  { id: "map", label: "花销地图", icon: "location" },
   { id: "family", label: "家庭设置", icon: "people" },
 ];
 
@@ -72,6 +74,7 @@ async function api<T>(path: string, code: string, init: RequestInit = {}): Promi
 
 function Icon({ name, size = 20 }: { name: string; size?: number }) {
   const paths: Record<string, ReactNode> = {
+    location: <><path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.5" /></>,
     home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9" /><path d="M9 20v-6h6v6" /></>,
     list: <><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" /></>,
     scan: <><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" /><path d="M4 12h16" /></>,
@@ -214,6 +217,8 @@ function App() {
     localStorage.setItem("rongcheng-family-code", nextCode);
     setCode(nextCode);
     setHousehold(nextHousehold);
+    setDashboard(null);
+    setExpenses([]);
     setCodeDialog(created ? nextCode : "");
     setPage("overview");
     setNotice({ kind: "success", text: created ? "家庭已创建。请先保存访问码，再开始记账。" : `已加入「${nextHousehold.name}」` });
@@ -283,7 +288,13 @@ function App() {
             await saveExpense(draft, id);
             if (expenseMonth !== month) setNotice({ kind: "success", text: `已记入 ${expenseMonth} 月；当前仍显示 ${month} 月。` });
           }} onManual={() => setExpenseDraft(blankDraft(household))} />}
-          {page === "budget" && <BudgetPage month={month} household={household} dashboard={dashboard} expenses={expenses} onSaveBudget={async (amount) => { await api(`/api/budgets/${month}`, code, { method: "PUT", body: JSON.stringify({ amount }) }); setNotice({ kind: "success", text: `${month} 月预算已更新` }); await reload(); }} onSaveHousehold={updateHousehold} />}
+          {page === "budget" && <BudgetPage month={month} household={household} dashboard={dashboard} expenses={expenses} onSaveBudget={async (amount) => { await api(`/api/budgets/${month}`, code, { method: "PUT", body: JSON.stringify({ amount }) }); setNotice({ kind: "success", text: `${month} 月预算已更新` }); await reload(); }} onSaveHousehold={updateHousehold} onOpenMap={() => setPage("map")} />}
+          {page === "map" && <>
+            <PageTitle eyebrow="日常支出" title="附近花销地图" note="查找超市、理发店与生活服务。按所选账期，用已有报价规划接下来的开销。" />
+            {dashboard?.month === month
+              ? <SpendingMap key={household.id} householdId={household.id} dashboard={dashboard} />
+              : <div className="panel spending-map-entry" role="status">{loading ? "正在读取这期账本…" : "暂时无法读取此账期，请刷新或重新选择月份。"}</div>}
+          </>}
           {page === "family" && <FamilyPage household={household} onSave={updateHousehold} onRevealCode={() => setCodeDialog("reveal")} onRotateCode={async () => {
             const result = await api<{ accessCode: string }>("/api/household/rotate-code", code, { method: "POST" });
             localStorage.setItem("rongcheng-family-code", result.accessCode);
@@ -640,9 +651,9 @@ function balanceAllocations(current: Record<Category, number>, selected: Categor
   return { ...current, [selected]: value, ...Object.fromEntries(shares.map(({ id, value: share }) => [id, share])) } as Record<Category, number>;
 }
 
-function BudgetPage({ month, household, dashboard, expenses, onSaveBudget, onSaveHousehold }: {
+function BudgetPage({ month, household, dashboard, expenses, onSaveBudget, onSaveHousehold, onOpenMap }: {
   month: string; household: Household; dashboard: Dashboard | null; expenses: Expense[];
-  onSaveBudget: (amount: string) => Promise<void>; onSaveHousehold: (household: Household) => Promise<void>;
+  onSaveBudget: (amount: string) => Promise<void>; onSaveHousehold: (household: Household) => Promise<void>; onOpenMap: () => void;
 }) {
   const [budgetValue, setBudgetValue] = useState(dashboard ? (dashboard.budgetCents / 100).toFixed(2).replace(/\.00$/, "") : "5000");
   const [allocations, setAllocations] = useState(household.allocations ?? { ...DEFAULT_ALLOCATIONS });
@@ -672,6 +683,10 @@ function BudgetPage({ month, household, dashboard, expenses, onSaveBudget, onSav
   return <>
     <PageTitle eyebrow="BUDGET · CHENGDU REFERENCE" title="预算是参考，日子按自己的过。" note={`${month} 月 · 预算分配与成都生活价格参考，可按家庭情况调整`} right={<button className="button button-primary" onClick={() => void saveAll()} disabled={saving || percentTotal !== 100}><Icon name="check" size={16} />{saving ? "保存中…" : "保存预算设置"}</button>} />
     {saveError && <p className="form-error page-error" role="alert">{saveError}</p>}
+    <section className="panel spending-map-entry">
+      <div><h3>附近花销地图</h3><p>找附近商家，看可用报价，并用本期预算和已记支出计算计划后的余额。</p></div>
+      <button className="button button-secondary" onClick={onOpenMap}><Icon name="location" size={16} />打开地图</button>
+    </section>
     <section className="budget-overview-grid"><article className="budget-total-card"><div className="budget-total-top"><span>这个月的家庭预算</span><span className="budget-month-badge">{month.replace("-", " / ")}</span></div><label className="budget-edit-input"><span>¥</span><input aria-label="月预算金额" type="number" min="0.01" max="1000000" step="0.01" value={budgetValue} onChange={(event) => setBudgetValue(event.target.value)} /></label><p>每个月单独保存。修改当前月份，不会覆盖其他月份的历史预算。</p><div className="budget-total-footer"><span>已记录 {formatMoney(dashboard?.totalCents ?? 0)}</span><strong className={(dashboard?.remainingCents ?? 0) < 0 ? "status-over" : "status-good"}>{(dashboard?.remainingCents ?? 0) < 0 ? `超出 ${formatMoney(Math.abs(dashboard?.remainingCents ?? 0))}` : `剩余 ${formatMoney(dashboard?.remainingCents ?? 0)}`}</strong></div></article><article className="budget-context-card"><div className="context-icon"><Icon name="spark" /></div><p className="eyebrow">先从适合自己的方式开始</p><h3>下面是可编辑的分配思路，<br />不是标准答案。</h3><p>比例是示例策略；价格是有来源的历史参考。请按家庭实际支出和当地当天价格调整。</p></article></section>
     <div className="section-row budget-section-heading"><div><p className="eyebrow">MONTHLY ALLOCATION</p><h2>分类预算分配</h2><p>调整比例，分配金额按分取整且合计准确。</p></div><div className={`percent-total ${percentTotal === 100 ? "balanced" : "unbalanced"}`}><strong>{percentTotal}%</strong><span>{percentTotal === 100 ? "已平衡" : "需合计100%"}</span></div></div>
     <section className="panel allocation-panel"><div className="allocation-head"><span>支出分类</span><span>预算比例</span><span>分配金额</span><span>本月已用</span></div>{CATEGORIES.map(({ id, label }) => {

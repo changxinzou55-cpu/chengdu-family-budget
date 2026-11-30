@@ -5,8 +5,9 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist/**", "node_modules/**", "data/**"] },
+  { ignores: ["dist/**", "node_modules/**", "data/**", "public/spending-map/leaflet.js"] },
   js.configs.recommended,
+  { files: ["public/spending-map/map.js"], languageOptions: { globals: { L: "readonly" } } },
   ...tseslint.configs.recommended,
   {
     files: ["**/*.{js,mjs,cjs,ts,tsx}"],

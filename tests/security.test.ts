@@ -4,6 +4,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import express from "express";
 import type Database from "better-sqlite3";
 import { createApp } from "../src/server/app";
 import { openDatabase } from "../src/server/database";
@@ -11,10 +12,12 @@ import { openDatabase } from "../src/server/database";
 type Environment = { baseUrl: string; database: Database.Database; server: Server; directory: string };
 const environments: Environment[] = [];
 
-async function environment(): Promise<Environment> {
+async function environment(serveMap = false): Promise<Environment> {
   const directory = await mkdtemp(path.join(os.tmpdir(), "chengdu-family-security-"));
   const db = openDatabase(path.join(directory, "ledger.sqlite"));
-  const server = createServer(createApp(db));
+  const app = createApp(db);
+  if (serveMap) app.use(express.static(path.resolve("public"), { index: false }));
+  const server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
@@ -105,4 +108,21 @@ test("rotation requires authentication", async () => {
   await createHousehold(env);
   const response = await fetch(env.baseUrl + "/api/household/rotate-code", { method: "POST" });
   assert.equal(response.status, 401);
+});
+
+test("isolates the spending map's providers and allows only same-origin framing", async () => {
+  const env = await environment(true);
+  const map = await fetch(env.baseUrl + "/spending-map/index.html");
+  assert.equal(map.status, 200);
+  assert.match(await map.text(), /<script defer src="\.\/map\.js">/);
+  const csp = map.headers.get("content-security-policy") ?? "";
+  assert.match(csp, /script-src 'self';/);
+  assert.match(csp, /img-src 'self' data: https:\/\/tile\.openstreetmap\.org;/);
+  assert.match(csp, /connect-src 'self' https:\/\/overpass-api\.de https:\/\/overpass\.private\.coffee https:\/\/prices\.openfoodfacts\.org;/);
+  assert.match(csp, /frame-ancestors 'self'/);
+  assert.equal(map.headers.get("x-frame-options"), "SAMEORIGIN");
+  assert.match(map.headers.get("permissions-policy") ?? "", /geolocation=\(self\)/);
+  const api = await fetch(env.baseUrl + "/api/health");
+  assert.match(api.headers.get("permissions-policy") ?? "", /geolocation=\(\)/);
+  assert.doesNotMatch(api.headers.get("content-security-policy") ?? "", /openstreetmap|openfoodfacts|overpass/);
 });

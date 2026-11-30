@@ -219,15 +219,19 @@ export function createApp(database: Database.Database) {
   app.disable("x-powered-by");
   if (process.env.TRUST_PROXY) app.set("trust proxy", process.env.TRUST_PROXY === "true" ? true : process.env.TRUST_PROXY);
   const requireHttps = process.env.REQUIRE_HTTPS === "true";
-  app.use((_, response, next) => {
+  app.use((request, response, next) => {
+    const spendingMap = request.path === "/spending-map/index.html";
+    const ledgerPage = request.path === "/" || request.path === "/index.html";
     response.setHeader("X-Content-Type-Options", "nosniff");
-    response.setHeader("Referrer-Policy", "no-referrer");
-    response.setHeader("X-Frame-Options", "DENY");
+    response.setHeader("Referrer-Policy", spendingMap ? "strict-origin-when-cross-origin" : "no-referrer");
+    response.setHeader("X-Frame-Options", spendingMap ? "SAMEORIGIN" : "DENY");
     response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
-    response.setHeader("Permissions-Policy", "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()");
+    response.setHeader("Permissions-Policy", `accelerometer=(), camera=(), geolocation=${spendingMap || ledgerPage ? "(self)" : "()"}, gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()`);
     response.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      spendingMap
+        ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://overpass-api.de https://overpass.private.coffee https://prices.openfoodfacts.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+        : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     );
     if (requireHttps) response.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
     next();

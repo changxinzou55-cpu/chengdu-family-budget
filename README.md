@@ -50,3 +50,17 @@ npm run build
 测试覆盖金额/日期/分类分配/菜篮子纯计算、收据金额解析、家庭授权隔离、CRUD、SQLite 重启持久化、重复票据和 CSV 公式防护。
 
 本地中文 OCR shell smoke 需先在虚拟环境中安装测试用 Python 依赖：`python3 -m venv "$HOME/.cache/chengdu-family-budget-ocr/venv"`、`"$HOME/.cache/chengdu-family-budget-ocr/venv/bin/python" -m pip install -r scripts/requirements-ocr-smoke.txt`，然后用 `PYTHON="$HOME/.cache/chengdu-family-budget-ocr/venv/bin/python" npm run ocr:smoke` 运行。脚本会将 Noto CJK 字体和生成的小票保存在同一缓存目录，不会加入仓库；可用 `PYTHON` 指定安装了 Pillow 的解释器。
+
+## 公开部署（Fly.io）
+
+仓库包含 `Dockerfile`、`fly.toml` 和生产环境安全配置。容器默认 `REQUIRE_HTTPS=true`（HTTP 重定向到 HTTPS 并发送 HSTS；`/api/health` 健康检查不重定向）、`TRUST_PROXY=true`（信任代理头的客户端 IP，用于限流）并监听 `0.0.0.0:8080`。SQLite 数据放在 `/data`，必须挂载持久卷，否则数据会在重启后丢失。
+
+安全要点：
+
+- 只通过 HTTPS 访问；不要绕过 TLS 直接暴露 HTTP。
+- 家庭设置中新增“重置访问码”：一旦怀疑泄露，立即重置，旧码即刻失效，所有设备需用新码重新加入。
+- API 有全局限流（每 IP 1000 次/15 分钟）和验证失败限流；安全响应头含 CSP、frame-ancestors、Permissions-Policy 等。CSP 禁止外部脚本与对象，OCR 资源全部同源。
+- 单实例架构：SQLite 不支持多实例并发写入，replicas 保持 1。访问码存于浏览器 localStorage，XSS 会泄露它——CSP 已收紧，但仍请只在可信设备使用。
+- 备份：停机后复制卷中的 SQLite 文件，或使用 fly volume snapshots。
+
+环境变量：`HOST`（默认 127.0.0.1）、`PORT`、`DATA_DIR`、`TRUST_PROXY`、`REQUIRE_HTTPS`。本地预览不需要这些变量。

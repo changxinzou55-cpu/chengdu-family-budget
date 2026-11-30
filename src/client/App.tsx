@@ -284,7 +284,13 @@ function App() {
             if (expenseMonth !== month) setNotice({ kind: "success", text: `已记入 ${expenseMonth} 月；当前仍显示 ${month} 月。` });
           }} onManual={() => setExpenseDraft(blankDraft(household))} />}
           {page === "budget" && <BudgetPage month={month} household={household} dashboard={dashboard} expenses={expenses} onSaveBudget={async (amount) => { await api(`/api/budgets/${month}`, code, { method: "PUT", body: JSON.stringify({ amount }) }); setNotice({ kind: "success", text: `${month} 月预算已更新` }); await reload(); }} onSaveHousehold={updateHousehold} />}
-          {page === "family" && <FamilyPage household={household} onSave={updateHousehold} onRevealCode={() => setCodeDialog("reveal")} onExport={async () => {
+          {page === "family" && <FamilyPage household={household} onSave={updateHousehold} onRevealCode={() => setCodeDialog("reveal")} onRotateCode={async () => {
+            const result = await api<{ accessCode: string }>("/api/household/rotate-code", code, { method: "POST" });
+            localStorage.setItem("rongcheng-family-code", result.accessCode);
+            setCode(result.accessCode);
+            setCodeDialog(result.accessCode);
+            setNotice({ kind: "success", text: "访问码已重置。其他设备需要使用新访问码重新加入。" });
+          }} onExport={async () => {
             try {
               const response = await fetch("/api/export.csv", { headers: { Authorization: `Bearer ${code}` } });
               if (!response.ok) throw new Error("导出失败，请稍后重试");
@@ -684,16 +690,24 @@ function BudgetPage({ month, household, dashboard, expenses, onSaveBudget, onSav
   </>;
 }
 
-function FamilyPage({ household, onSave, onRevealCode, onExport, onLeave }: {
+function FamilyPage({ household, onSave, onRevealCode, onRotateCode, onExport, onLeave }: {
   household: Household; onSave: (household: Household) => Promise<void>; onRevealCode: () => void;
-  onExport: () => void; onLeave: () => void;
+  onRotateCode: () => Promise<void>; onExport: () => void; onLeave: () => void;
 }) {
   const [name, setName] = useState(household.name);
   const [size, setSize] = useState(household.householdSize);
   const [members, setMembers] = useState(household.memberNames);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [rotating, setRotating] = useState(false);
   useEffect(() => { setName(household.name); setSize(household.householdSize); setMembers(household.memberNames); }, [household]);
+  const rotate = async () => {
+    if (!window.confirm("重置后，旧的访问码立即失效，每台设备（包括家人的设备）都需要输入新访问码才能继续使用。确定重置吗？")) return;
+    setRotating(true); setError("");
+    try { await onRotateCode(); }
+    catch (caught) { setError(caught instanceof Error ? caught.message : "重置失败，请重试"); }
+    finally { setRotating(false); }
+  };
   const resize = (next: number) => { setSize(next); setMembers((current) => Array.from({ length: next }, (_, index) => current[index] ?? `家人${index + 1}`)); };
   const save = async (event: FormEvent) => {
     event.preventDefault(); setSaving(true); setError("");
@@ -704,7 +718,7 @@ function FamilyPage({ household, onSave, onRevealCode, onExport, onLeave }: {
   return <>
     <PageTitle eyebrow="HOUSEHOLD · SETTINGS" title="这是你们家的私密账本。" note="家庭信息保存在本地服务器上，可随时导出或在此设备退出。" />
     <section className="settings-layout"><div className="settings-main"><article className="panel settings-card"><div className="settings-card-heading"><div className="settings-avatar"><Icon name="people" size={22} /></div><div><h3>家庭与成员</h3><p>只与持有家庭访问码的成员共享。</p></div></div><form className="settings-form" onSubmit={save}><label>家庭名称<input maxLength={40} value={name} onChange={(event) => setName(event.target.value)} required /></label><label>家庭人数<select value={size} onChange={(event) => resize(Number(event.target.value))}>{Array.from({ length: 20 }, (_, index) => <option key={index + 1} value={index + 1}>{index + 1} 人</option>)}</select></label><div className="settings-member-fields"><span className="field-label">成员称呼</span><div className="settings-members-grid">{members.map((member, index) => <label key={index}><span className={`avatar avatar-${index % 4}`}>{member.slice(0, 1) || "?"}</span><input aria-label={`成员${index + 1}名称`} maxLength={24} value={member} onChange={(event) => setMembers((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} required /></label>)}</div></div>{error && <p className="form-error">{error}</p>}<button className="button button-primary" disabled={saving}>{saving ? "保存中…" : "保存家庭资料"}</button></form></article>
-      <article className="panel settings-card access-settings"><div className="settings-card-heading"><div className="settings-icon-plain"><Icon name="lock" size={20} /></div><div><h3>访问码与共享</h3><p>访问码即完整读写权限，不是单独成员账号。</p></div></div><div className="access-warning"><Icon name="alert" size={17} /><p>仅分享给可信任的家人。任何持码者都可以查看、添加、修改和删除账目，以及导出 CSV。</p></div><button className="button button-secondary" onClick={onRevealCode}>查看或复制访问码 <Icon name="arrow" size={15} /></button></article></div>
+      <article className="panel settings-card access-settings"><div className="settings-card-heading"><div className="settings-icon-plain"><Icon name="lock" size={20} /></div><div><h3>访问码与共享</h3><p>访问码即完整读写权限，不是单独成员账号。</p></div></div><div className="access-warning"><Icon name="alert" size={17} /><p>仅分享给可信任的家人。任何持码者都可以查看、添加、修改和删除账目，以及导出 CSV。</p></div><div className="access-actions"><button className="button button-secondary" onClick={onRevealCode}>查看或复制访问码 <Icon name="arrow" size={15} /></button><button className="button button-secondary danger-outline" disabled={rotating} onClick={() => void rotate()}>{rotating ? "重置中…" : "重置访问码"}</button></div>{error && <p className="form-error">{error}</p>}</article></div>
       <aside className="settings-side"><article className="panel export-card"><div className="export-icon"><Icon name="download" size={19} /></div><h3>留一份账本副本</h3><p>将全部支出记录导出为 CSV，可用表格软件打开。导出仅在你点击后开始。</p><button className="button button-primary button-wide" onClick={onExport}><Icon name="download" size={16} />导出家庭账本</button><small>文件包含日期、金额、分类、成员、商家和备注，不含访问码或票据图片。</small></article><article className="panel device-card"><span className="device-icon"><Icon name="refresh" size={17} /></span><div><strong>当前设备</strong><p>访问码存于此浏览器的本地存储。清除此设备的访问码不会删除服务器中的账本。</p></div><button className="text-button danger-text" onClick={onLeave}>从此设备退出</button></article><p className="settings-security-note"><Icon name="lock" size={14} />请使用可信设备，并妥善保管家庭访问码。</p></aside></section>
     <section className="about-card"><div className="about-brand"><div className="brand-mark"><span>蓉</span></div><div><strong>蓉城家账</strong><span>家庭日常支出 · 记在一起</span></div></div><p>这是一份适合家人共同使用的日常账本。成都价格只是带来源与日期的参考，不提供实时行情，也不替代专业财务建议。</p></section>
   </>;

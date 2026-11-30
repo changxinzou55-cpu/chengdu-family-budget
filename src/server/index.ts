@@ -19,6 +19,18 @@ if (existsSync(path.join(clientDirectory, "index.html"))) {
 }
 
 const port = Number(process.env.PORT ?? (process.env.NODE_ENV === "production" ? 5173 : 5174));
-app.listen(port, "127.0.0.1", () => {
-  console.log(`蓉城家账 server listening on http://127.0.0.1:${port}`);
+const host = process.env.HOST ?? "127.0.0.1";
+const server = app.listen(port, host, () => {
+  console.log("蓉城家账 server listening on http://" + host + ":" + port);
 });
+
+let shuttingDown = false;
+function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(signal + " received, closing server");
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 5000).unref();
+}
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));

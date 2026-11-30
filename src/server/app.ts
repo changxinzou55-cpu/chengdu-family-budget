@@ -217,10 +217,33 @@ export function createApp(database: Database.Database) {
   const app = express();
   const rateBuckets = new Map<string, number[]>();
   app.disable("x-powered-by");
+  if (process.env.TRUST_PROXY) app.set("trust proxy", process.env.TRUST_PROXY === "true" ? true : process.env.TRUST_PROXY);
+  const requireHttps = process.env.REQUIRE_HTTPS === "true";
   app.use((_, response, next) => {
     response.setHeader("X-Content-Type-Options", "nosniff");
     response.setHeader("Referrer-Policy", "no-referrer");
     response.setHeader("X-Frame-Options", "DENY");
+    response.setHeader("Cross-Origin-Opener-Policy", "same-origin");
+    response.setHeader("Permissions-Policy", "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()");
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    );
+    if (requireHttps) response.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+    next();
+  });
+  app.use((request, response, next) => {
+    if (requireHttps && !request.secure && request.get("x-forwarded-proto") !== "https" && request.path !== "/api/health") {
+      response.redirect(301, "https://" + request.get("host") + request.originalUrl);
+      return;
+    }
+    next();
+  });
+  app.use("/api", (request, response, next) => {
+    if (!allowAttempt(rateBuckets, "api:" + clientIp(request), 1000, 15 * 60 * 1000)) {
+      response.status(429).json({ error: "请求过于频繁，请稍后再试", code: "RATE_LIMITED" });
+      return;
+    }
     next();
   });
   app.use("/api", (_, response, next) => {
@@ -316,6 +339,18 @@ export function createApp(database: Database.Database) {
       });
       const row = updateHousehold();
       response.json({ household: publicHousehold(row) });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/household/rotate-code", (request, response, next) => {
+    try {
+      const household = (request as HouseholdRequest).household!;
+      const accessCode = randomBytes(24).toString("base64url");
+      database.prepare("UPDATE households SET access_code_hash = ? WHERE id = ?")
+        .run(createHash("sha256").update(accessCode).digest("hex"), household.id);
+      response.json({ accessCode });
     } catch (error) {
       next(error);
     }

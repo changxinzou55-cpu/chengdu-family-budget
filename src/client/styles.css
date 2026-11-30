@@ -645,3 +645,7 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
   .basket-row label.unit-price-input input { width: 53px; }
   .scan-review .review-fields { grid-template-columns: 1fr; }
 }
+
+.access-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.danger-outline { color: var(--red); }
+.danger-outline:hover { background: var(--red-soft); }

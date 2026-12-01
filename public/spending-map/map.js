@@ -326,12 +326,10 @@ $('filters').addEventListener('click',e=>{
   filter=b.dataset.kind;document.querySelectorAll('[data-kind]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
   renderShops();
 });
-function loadLedger(event) {
-  if (event.origin !== window.location.origin || event.source !== window.parent || window.parent === window) return;
-  const next = event.data;
+function applyLedger(next) {
   if (next?.type !== "rongcheng-map:ledger" || typeof next.householdId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(next.householdId)
     || typeof next.month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(next.month)
-    || ![next.budgetCents, next.spentCents].every(n => Number.isSafeInteger(n) && n >= 0)) return;
+    || ![next.budgetCents, next.spentCents].every(n => Number.isSafeInteger(n) && n >= 0)) return false;
 
   const changedHousehold = next.householdId !== householdId;
   if (changedHousehold) {
@@ -355,9 +353,40 @@ function loadLedger(event) {
   renderShops();
   renderPrices();
   renderPlan();
+  return true;
 }
-window.addEventListener("message", loadLedger);
+async function loadStandaloneLedger() {
+  $('map-header').hidden = false;
+  document.body.classList.add('standalone-map');
+  const requestedMonth = new URLSearchParams(window.location.search).get('month');
+  const monthQuery = requestedMonth && /^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)
+    ? '?' + new URLSearchParams({month: requestedMonth}).toString() : '';
+  $('ledger-back').href = '/' + monthQuery;
+  let code;
+  try { code = localStorage.getItem('rongcheng-family-code'); } catch { /* The map can still browse places. */ }
+  if (!code) {
+    message('balance', '登录家庭账本后可在这里使用账期预算。');
+    return;
+  }
+  message('balance', '正在读取账期预算…');
+  const options = {headers: {Authorization: 'Bearer ' + code}, cache: 'no-store', redirect: 'error'};
+  try {
+    const [home, summary] = await Promise.all([
+      supplier('/api/household', options),
+      supplier('/api/dashboard' + monthQuery, options),
+    ]);
+    if (localStorage.getItem('rongcheng-family-code') !== code || !applyLedger({
+      type: 'rongcheng-map:ledger', householdId: home.household?.id, month: summary.dashboard?.month,
+      budgetCents: summary.dashboard?.budgetCents, spentCents: summary.dashboard?.totalCents,
+    })) throw new Error('Missing ledger details');
+  } catch {
+    message('balance', '暂时无法读取账期预算。可以继续找店，或返回账本后重试。');
+  }
+}
 if (window.parent !== window) {
+  window.addEventListener('message', event => {
+    if (event.origin === window.location.origin && event.source === window.parent) applyLedger(event.data);
+  });
   const tellParent = (type, detail = {}) => window.parent.postMessage({ type, ...detail }, window.location.origin);
   tellParent("rongcheng-map:ready");
   let lastHeight = 0;
@@ -371,4 +400,5 @@ if (window.parent !== window) {
 $('add-store').hidden = true;
 message('shops-status',online.length?'正在显示成都天府广场附近的地图快照（2026-11-30）。可点“搜索地图中心”刷新。':'点“搜索地图中心”查询成都天府广场附近的门店。');
 showMap(true);renderShops();renderPlan();
+if (window.parent === window) void loadStandaloneLedger();
 })();

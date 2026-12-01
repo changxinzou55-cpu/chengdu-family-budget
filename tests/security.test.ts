@@ -114,7 +114,7 @@ test("isolates the spending map's providers and allows only same-origin framing"
   const env = await environment(true);
   const map = await fetch(env.baseUrl + "/spending-map/index.html");
   assert.equal(map.status, 200);
-  assert.match(await map.text(), /<script defer src="\.\/map\.js">/);
+  assert.match(await map.text(), /<script defer src="\.\/map\.js(?:\?v=\d+)?">/);
   const csp = map.headers.get("content-security-policy") ?? "";
   assert.match(csp, /script-src 'self';/);
   assert.match(csp, /img-src 'self' data: https:\/\/tile\.openstreetmap\.org;/);

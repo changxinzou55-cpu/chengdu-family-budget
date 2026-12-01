@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DEFAULT_ALLOCATIONS, DEFAULT_BASKET, type Dashboard, type Expense, type Household } from "../src/shared/domain";
+import {
+  BUDGET_PRESETS,
+  analyzeSpendingInsights,
+  classifyExpenseText,
+  extractReceiptDate,
+  extractReceiptMerchant,
+  inferReceiptDetails,
+  parseNaturalExpense,
+  suggestSmartAllocations,
+} from "../src/shared/smart-assistant";
+
+test("classifyExpenseText recognizes Chengdu merchants and daily categories", () => {
+  assert.equal(classifyExpenseText("红旗连锁买青菜和鸡蛋").category, "groceries");
+  assert.equal(classifyExpenseText("海底捞火锅聚餐").category, "dining");
+  assert.equal(classifyExpenseText("成都地铁天府通充值").category, "transport");
+  assert.equal(classifyExpenseText("交成都燃气天然气费").category, "utilities");
+  assert.equal(classifyExpenseText("德仁堂买感冒药").category, "medical");
+  assert.equal(classifyExpenseText("名创优品买抽纸和洗衣液").category, "household");
+  assert.equal(classifyExpenseText("随手一笔").category, "other");
+});
+
+test("extractReceiptDate and extractReceiptMerchant parse OCR text safely", () => {
+  const ocr = `欢迎光临
+红旗连锁高新店
+日期: 2026年11月28日 18:22
+时令蔬菜 18.50
+实付金额: 68.50`;
+  assert.equal(extractReceiptDate(ocr), "2026-11-28");
+  assert.equal(extractReceiptMerchant(ocr), "红旗连锁");
+  const details = inferReceiptDetails(ocr);
+  assert.equal(details.category, "groceries");
+  assert.equal(details.merchant, "红旗连锁");
+  assert.equal(details.date, "2026-11-28");
+  assert.equal(extractReceiptDate("2026-02-31"), null);
+});
+
+test("parseNaturalExpense extracts amount, date, merchant, and category from Chinese sentences", () => {
+  const r1 = parseNaturalExpense("在红旗连锁买菜花了68.5元", "2026-12-01");
+  assert.equal(r1.amountCents, 6850);
+  assert.equal(r1.category, "groceries");
+  assert.equal(r1.merchant, "红旗连锁");
+  assert.equal(r1.date, "2026-12-01");
+
+  const r2 = parseNaturalExpense("昨天吃火锅 248", "2026-12-01");
+  assert.equal(r2.amountCents, 24800);
+  assert.equal(r2.category, "dining");
+  assert.equal(r2.date, "2026-11-30");
+
+  const r3 = parseNaturalExpense("2026-11-25 交电费150元", "2026-12-01");
+  assert.equal(r3.amountCents, 15000);
+  assert.equal(r3.category, "utilities");
+  assert.equal(r3.date, "2026-11-25");
+});
+
+test("BUDGET_PRESETS and suggestSmartAllocations always total 100%", () => {
+  for (const preset of BUDGET_PRESETS) {
+    const sum = Object.values(preset.allocations).reduce((a, b) => a + b, 0);
+    assert.equal(sum, 100, `preset ${preset.id} must sum to 100`);
+  }
+  const suggested = suggestSmartAllocations(
+    { groceries: 200000, dining: 120000, transport: 30000, household: 40000, utilities: 50000, medical: 10000, other: 0 },
+    DEFAULT_ALLOCATIONS,
+  );
+  const sum = Object.values(suggested).reduce((a, b) => a + b, 0);
+  assert.equal(sum, 100);
+  assert.ok(suggested.groceries > suggested.medical);
+});
+
+test("analyzeSpendingInsights predicts pace and flags over-budget categories", () => {
+  const household: Household = {
+    id: "h1",
+    name: "成都之家",
+    memberNames: ["爸爸", "妈妈"],
+    householdSize: 3,
+    defaultMonthlyBudgetCents: 500000,
+    allocations: { ...DEFAULT_ALLOCATIONS },
+    basket: DEFAULT_BASKET.map((item) => ({ ...item })),
+  };
+  const expenses: Expense[] = [
+    { id: "e1", amountCents: 120000, category: "dining", memberName: "爸爸", merchant: "海底捞", note: "", date: "2026-12-02", receiptFingerprint: null, createdAt: "2026-12-02T10:00:00Z" },
+    { id: "e2", amountCents: 80000, category: "groceries", memberName: "妈妈", merchant: "益民菜市", note: "", date: "2026-12-03", receiptFingerprint: null, createdAt: "2026-12-03T10:00:00Z" },
+    { id: "e3", amountCents: 50000, category: "transport", memberName: "爸爸", merchant: "中石油", note: "", date: "2026-12-04", receiptFingerprint: null, createdAt: "2026-12-04T10:00:00Z" },
+  ];
+  const dashboard: Dashboard = {
+    month: "2026-12",
+    totalCents: 250000,
+    budgetCents: 500000,
+    remainingCents: 250000,
+    expenseCount: 3,
+    categoryTotals: { groceries: 80000, dining: 120000, transport: 50000, household: 0, utilities: 0, medical: 0, other: 0 },
+    memberTotals: { 爸爸: 170000, 妈妈: 80000 },
+    recentExpenses: expenses,
+  };
+
+  const insights = analyzeSpendingInsights({
+    month: "2026-12",
+    dashboard,
+    household,
+    expenses,
+    today: "2026-12-10",
+  });
+  assert.equal(insights.paceStatus, "over");
+  assert.ok(insights.projectedCents !== null && insights.projectedCents > 500000);
+  assert.ok(insights.items.some((item) => item.id === "cat-over"));
+  assert.ok(insights.items.some((item) => item.id === "chengdu-basket"));
+});

@@ -230,7 +230,7 @@ export function createApp(database: Database.Database) {
     response.setHeader(
       "Content-Security-Policy",
       spendingMap
-        ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://overpass-api.de https://overpass.private.coffee https://prices.openfoodfacts.org; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+        ? "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://overpass-api.de https://overpass.private.coffee https://prices.openfoodfacts.org; frame-src https://www.amap.com/ssr/embed/; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
         : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; child-src 'self' blob:; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     );
     if (requireHttps) response.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");

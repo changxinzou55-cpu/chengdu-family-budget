@@ -20,9 +20,17 @@ import {
   type Expense,
   type Household,
 } from "../shared/domain";
-import { SpendingMap } from "./SpendingMap";
+import { spendingMapUrl } from "./SpendingMap";
 import { parseReceiptAmount } from "../shared/receipt-parser";
 import { ScanTaskController, type ScanTaskToken } from "../shared/scan-task";
+import {
+  BUDGET_PRESETS,
+  analyzeSpendingInsights,
+  classifyExpenseText,
+  inferReceiptDetails,
+  parseNaturalExpense,
+  suggestSmartAllocations,
+} from "../shared/smart-assistant";
 
 type Page = "overview" | "expenses" | "scan" | "budget" | "map" | "family";
 type Notice = { kind: "success" | "error" | "info"; text: string };
@@ -47,6 +55,11 @@ const navItems: Array<{ id: Page; label: string; icon: string }> = [
 
 function localMonth() {
   return chinaDate().slice(0, 7);
+}
+
+function initialLedgerMonth() {
+  const month = new URLSearchParams(window.location.search).get("month");
+  return month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : localMonth();
 }
 
 function readCode() {
@@ -184,8 +197,12 @@ function App() {
   const [household, setHousehold] = useState<Household | null>(null);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [month, setMonth] = useState(localMonth);
-  const [page, setPage] = useState<Page>("overview");
+  const [month, setMonth] = useState(initialLedgerMonth);
+  const [page, setPage] = useState<Exclude<Page, "map">>("overview");
+  const openPage = (next: Page) => {
+    if (next === "map") window.location.assign(spendingMapUrl(month));
+    else setPage(next);
+  };
   const [notice, setNotice] = useState<Notice | null>(null);
   const [loading, setLoading] = useState(false);
   const [expenseDraft, setExpenseDraft] = useState<ExpenseDraft | null>(null);
@@ -289,27 +306,21 @@ function App() {
     <aside className="sidebar">
       <div className="brand-lockup"><div className="brand-mark"><span>蓉</span></div><div><strong>蓉城家账</strong><small>FAMILY LEDGER</small></div></div>
       <div className="household-badge"><span className="household-dot" /><div><small>当前家庭</small><strong>{household.name}</strong></div><span className="member-count">{household.householdSize}人</span></div>
-      <nav className="side-nav" aria-label="主导航">{navItems.map((item) => <button key={item.id} className={`nav-item ${page === item.id ? "selected" : ""}`} onClick={() => setPage(item.id)}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "scan" && <span className="nav-tag">本地</span>}</button>)}</nav>
+      <nav className="side-nav" aria-label="主导航">{navItems.map((item) => <button key={item.id} className={`nav-item ${page === item.id ? "selected" : ""}`} aria-label={item.label} onClick={() => openPage(item.id)}><Icon name={item.icon} /><span>{item.label}</span>{item.id === "scan" && <span className="nav-tag">本地</span>}</button>)}</nav>
       <div className="sidebar-bottom"><div className="sidebar-tip"><span className="tip-spark"><Icon name="spark" size={17} /></span><p>把每笔日常开销记下来，预算就更有方向。</p><button onClick={() => setPage("budget")}>看看预算参考 <Icon name="arrow" size={14} /></button></div><div className="sidebar-footer"><span>蓉城家账</span><span>为日常而记</span></div></div>
     </aside>
     <main className="main-area">
       <header className="topbar"><div className="topbar-family"><div className="mobile-brand-mark">蓉</div><div><span className="breadcrumb">家庭账本</span><strong>{household.name}</strong></div></div><div className="topbar-actions"><label className="month-picker"><span>账期</span><input type="month" aria-label="选择月份" value={month} onChange={(event) => { if (event.target.value) setMonth(event.target.value); }} /></label><button className="button button-primary top-add" onClick={() => setExpenseDraft(blankDraft(household))}><Icon name="plus" size={17} /><span>记一笔</span></button></div></header>
       <div className="content-wrap"><NoticeBar notice={notice} onClose={() => setNotice(null)} />
-        {loading && !dashboard ? <div className="loading-state"><span className="spinner" />正在打开家庭账本…</div> : <>
-          {page === "overview" && <OverviewPage month={month} household={household} dashboard={dashboard} expenses={expenses} onPage={setPage} onAdd={() => setExpenseDraft(blankDraft(household))} onEdit={setEditingExpense} />}
+        {loading && !dashboard ? <div className="loading-state"><span className="spinner" />正在打开家庭账本…</div> : <div className="page-stage" key={page}>
+          {page === "overview" && <OverviewPage month={month} household={household} dashboard={dashboard} expenses={expenses} onPage={openPage} onAdd={() => setExpenseDraft(blankDraft(household))} onEdit={setEditingExpense} onQuickSave={saveExpense} onQuickEdit={(draft) => setExpenseDraft(draft)} />}
           {page === "expenses" && <ExpensesPage month={month} expenses={expenses} household={household} onAdd={() => setExpenseDraft(blankDraft(household))} onEdit={setEditingExpense} onDelete={deleteExpense} />}
           {page === "scan" && <ScanPage household={household} month={month} onSave={async (draft, id) => {
             const expenseMonth = draft.date.slice(0, 7);
             await saveExpense(draft, id);
             if (expenseMonth !== month) setNotice({ kind: "success", text: `已记入 ${expenseMonth} 月；当前仍显示 ${month} 月。` });
           }} onManual={() => setExpenseDraft(blankDraft(household))} />}
-          {page === "budget" && <BudgetPage month={month} household={household} dashboard={dashboard} expenses={expenses} onSaveBudget={async (amount) => { await api(`/api/budgets/${month}`, code, { method: "PUT", body: JSON.stringify({ amount }) }); setNotice({ kind: "success", text: `${month} 月预算已更新` }); await reload(); }} onSaveHousehold={updateHousehold} onOpenMap={() => setPage("map")} />}
-          {page === "map" && <>
-            <PageTitle eyebrow="日常支出" title="附近花销地图" note="查找超市、理发店与生活服务。按所选账期，用已有报价规划接下来的开销。" />
-            {dashboard?.month === month
-              ? <SpendingMap key={household.id} householdId={household.id} dashboard={dashboard} />
-              : <div className="panel spending-map-entry" role="status">{loading ? "正在读取这期账本…" : "暂时无法读取此账期，请刷新或重新选择月份。"}</div>}
-          </>}
+          {page === "budget" && <BudgetPage month={month} household={household} dashboard={dashboard} expenses={expenses} onSaveBudget={async (amount) => { await api(`/api/budgets/${month}`, code, { method: "PUT", body: JSON.stringify({ amount }) }); setNotice({ kind: "success", text: `${month} 月预算已更新` }); await reload(); }} onSaveHousehold={updateHousehold} onOpenMap={() => openPage("map")} />}
           {page === "family" && <FamilyPage household={household} onSave={updateHousehold} onRevealCode={() => setCodeDialog("reveal")} onRotateCode={async () => {
             const result = await api<{ accessCode: string }>("/api/household/rotate-code", code, { method: "POST" });
             localStorage.setItem("rongcheng-family-code", result.accessCode);
@@ -326,11 +337,11 @@ function App() {
               setNotice({ kind: "success", text: "账本 CSV 已导出" });
             } catch (caught) { setNotice({ kind: "error", text: caught instanceof Error ? caught.message : "导出失败" }); }
           }} onLeave={() => { if (window.confirm("仅从此设备移除访问码，不会删除家庭账本。确定继续吗？")) { localStorage.removeItem("rongcheng-family-code"); setCode(""); setHousehold(null); setDashboard(null); setExpenses([]); } }} />}
-        </>}
+        </div>}
         <footer className="content-footer"><span>家庭日常账本 · 私密共享</span><span>所有金额均以人民币计</span></footer>
       </div>
     </main>
-    <nav className="mobile-nav" aria-label="移动端主导航">{navItems.map((item) => <button key={item.id} className={page === item.id ? "active" : ""} onClick={() => setPage(item.id)}><Icon name={item.icon} size={19} /><span>{item.label}</span></button>)}</nav>
+    <nav className="mobile-nav" aria-label="移动端主导航">{navItems.map((item) => <button key={item.id} className={page === item.id ? "active" : ""} aria-label={item.label} onClick={() => openPage(item.id)}><Icon name={item.icon} size={19} /><span>{item.label}</span></button>)}</nav>
     {(expenseDraft || editingExpense) && <ExpenseModal key={editingExpense?.id ?? "new"} household={household} expense={editingExpense} draft={expenseDraft} onClose={() => { setExpenseDraft(null); setEditingExpense(null); }} onSave={saveExpense} />}
     {codeDialog && <AccessCodeDialog code={codeDialog === "reveal" ? code : codeDialog} onClose={() => setCodeDialog("")} />}
   </div>;
@@ -445,7 +456,7 @@ function DemoLedger({ onExit }: { onExit: () => void }) {
         <button className="button button-secondary" type="button" onClick={() => setEditingBudget(false)}>取消</button>
       </form>}
       {page === "overview"
-        ? <OverviewPage month={month} household={sampleHousehold} dashboard={dashboard} expenses={expenses} onPage={navigate} onAdd={addExpense} onEdit={setEditing} demo />
+        ? <OverviewPage month={month} household={sampleHousehold} dashboard={dashboard} expenses={expenses} onPage={navigate} onAdd={addExpense} onEdit={setEditing} onQuickSave={save} onQuickEdit={setDraft} demo />
         : <ExpensesPage month={month} expenses={expenses} household={sampleHousehold} onAdd={addExpense} onEdit={setEditing} demo />}
     </div>
     {(draft || editing) && <ExpenseModal household={sampleHousehold} expense={editing} draft={draft} onClose={closeExpense} onSave={save} />}
@@ -468,10 +479,47 @@ function AccessCodeDialog({ code, onClose }: { code: string; onClose: () => void
   </section></div>;
 }
 
-function OverviewPage({ month, household, dashboard, expenses, onPage, onAdd, onEdit, demo = false }: {
+function AnimatedMoney({ cents }: { cents: number }) {
+  const reducedMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [display, setDisplay] = useState(cents);
+  const previousRef = useRef(cents);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      previousRef.current = cents;
+      return;
+    }
+    const startValue = previousRef.current;
+    if (startValue === cents) return;
+    const duration = 420;
+    const startTime = performance.now();
+    let frameId = 0;
+    const step = (now: number) => {
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = Math.round(startValue + (cents - startValue) * eased);
+      setDisplay(next);
+      if (t < 1) frameId = requestAnimationFrame(step);
+      else previousRef.current = cents;
+    };
+    frameId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frameId);
+  }, [cents, reducedMotion]);
+
+  return <>{formatMoney(reducedMotion ? cents : display)}</>;
+}
+
+function OverviewPage({ month, household, dashboard, expenses, onPage, onAdd, onEdit, onQuickSave, onQuickEdit, demo = false }: {
   month: string; household: Household; dashboard: Dashboard | null; expenses: Expense[];
-  onPage: (page: Page) => void; onAdd: () => void; onEdit: (expense: Expense) => void; demo?: boolean;
+  onPage: (page: Page) => void; onAdd: () => void; onEdit: (expense: Expense) => void;
+  onQuickSave: (draft: ExpenseDraft) => Promise<void>; onQuickEdit: (draft: ExpenseDraft) => void; demo?: boolean;
 }) {
+  const [quickInput, setQuickInput] = useState("");
+  const [quickSaving, setQuickSaving] = useState(false);
+  const [quickError, setQuickError] = useState("");
+  const parsedQuick = useMemo(() => (quickInput.trim() ? parseNaturalExpense(quickInput) : null), [quickInput]);
+  const insights = useMemo(() => analyzeSpendingInsights({ month, dashboard, household, expenses }), [month, dashboard, household, expenses]);
+
   const totals = dashboard?.categoryTotals;
   const maxCategory = Math.max(1, ...CATEGORIES.map(({ id }) => totals?.[id] ?? 0));
   const metrics = monthDayMetrics(month);
@@ -480,22 +528,123 @@ function OverviewPage({ month, household, dashboard, expenses, onPage, onAdd, on
   const allowanceLabel = metrics.period === "current" ? "剩余日均可用" : metrics.period === "future" ? "月均预算 / 天" : "当月日均预算";
   const progress = dashboard && dashboard.budgetCents > 0 ? Math.round(dashboard.totalCents / dashboard.budgetCents * 100) : 0;
 
+  const buildQuickDraft = (): ExpenseDraft | null => {
+    if (!parsedQuick || !parsedQuick.amount) return null;
+    return {
+      amount: parsedQuick.amount,
+      category: parsedQuick.category,
+      memberName: household.memberNames[0] ?? "我",
+      merchant: parsedQuick.merchant,
+      note: parsedQuick.note,
+      date: parsedQuick.date,
+      receiptFingerprint: null,
+    };
+  };
+
+  const submitQuick = async (event: FormEvent) => {
+    event.preventDefault();
+    const draft = buildQuickDraft();
+    if (!draft) {
+      setQuickError("请包含金额，例如：红旗连锁买菜 68.5元");
+      return;
+    }
+    setQuickSaving(true);
+    setQuickError("");
+    try {
+      await onQuickSave(draft);
+      setQuickInput("");
+    } catch (caught) {
+      setQuickError(caught instanceof Error ? caught.message : "快记失败，请重试");
+    } finally {
+      setQuickSaving(false);
+    }
+  };
+
   return <>
     <PageTitle eyebrow={demo ? "示例账本" : "家庭账本"} title="月度概览" note={`${month.replace("-", "年")}月`} right={demo ? <button className="button button-primary" onClick={onAdd}><Icon name="plus" size={16} />记一笔</button> : <button className="button button-secondary quick-scan" onClick={() => onPage("scan")}><Icon name="scan" size={16} />识别小票</button>} />
-    {!dashboard || dashboard.expenseCount === 0 ? <section className="empty-banner"><div className="empty-art"><span className="empty-art-circle" /><span className="empty-art-line" /><span className="empty-art-dot" /></div><div><p className="eyebrow">从第一笔开始</p><h2>这月还没有支出记录</h2><p>手动记一笔，或拍下购物小票开始整理家庭开销。</p><div className="empty-actions"><button className="button button-primary" onClick={onAdd}><Icon name="plus" size={16} />记下第一笔</button>{!demo && <button className="text-button" onClick={() => onPage("scan")}>用小票识别 <Icon name="arrow" size={15} /></button>}</div></div><div className="empty-budget-note"><span>本月参考预算</span><strong>{formatMoney(dashboard?.budgetCents ?? household.defaultMonthlyBudgetCents)}</strong><button className="text-button" onClick={() => onPage("budget")}>调整预算 <Icon name="arrow" size={14} /></button></div></section> : <section className="overview-grid">
+    <section className="smart-quick-card panel">
+      <div className="smart-quick-head">
+        <span className="smart-pill"><Icon name="spark" size={14} />一句话智能快记</span>
+        <span className="smart-quick-hint">自动识别金额、成都常见商家、分类和昨天/前天日期</span>
+      </div>
+      <form className="smart-quick-form" onSubmit={(event) => void submitQuick(event)}>
+        <input
+          type="text"
+          value={quickInput}
+          onChange={(event) => { setQuickInput(event.target.value); setQuickError(""); }}
+          placeholder="试试输入：红旗连锁买菜 68.5元 / 昨天吃火锅 248 / 交电费 150"
+          aria-label="一句话智能记账"
+        />
+        <button type="submit" className="button button-primary" disabled={quickSaving || !parsedQuick?.amount}>
+          <Icon name="check" size={15} />{quickSaving ? "记录中…" : "一键记账"}
+        </button>
+        {parsedQuick?.amount && (
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => { const draft = buildQuickDraft(); if (draft) { onQuickEdit(draft); setQuickInput(""); } }}
+          >
+            核对细节
+          </button>
+        )}
+      </form>
+      {parsedQuick && (
+        <div className="smart-preview-chips">
+          <span className={`preview-chip ${parsedQuick.amountCents ? "chip-strong" : "chip-muted"}`}>
+            {parsedQuick.amountCents ? `金额 ${formatMoney(parsedQuick.amountCents)}` : "未识别到金额"}
+          </span>
+          <span className="preview-chip chip-cat">
+            分类 · {CATEGORY_LABELS[parsedQuick.category]}{parsedQuick.categoryReason ? `（${parsedQuick.categoryReason}）` : ""}
+          </span>
+          {parsedQuick.merchant && <span className="preview-chip">商家 · {parsedQuick.merchant}</span>}
+          <span className="preview-chip">日期 · {parsedQuick.date}</span>
+        </div>
+      )}
+      {quickError && <p className="form-error">{quickError}</p>}
+    </section>
+    {!dashboard || dashboard.expenseCount === 0 ? <section className="empty-banner"><div className="empty-art"><span className="empty-art-circle" /><span className="empty-art-line" /><span className="empty-art-dot" /></div><div><p className="eyebrow">从第一笔开始</p><h2>这月还没有支出记录</h2><p>{demo ? "用一句话快记，或手动记下第一笔。" : "用一句话快记、手动记一笔，或拍下购物小票。"}</p><div className="empty-actions"><button className="button button-primary" onClick={onAdd}><Icon name="plus" size={16} />记下第一笔</button>{!demo && <button className="text-button" onClick={() => onPage("scan")}>用小票识别 <Icon name="arrow" size={15} /></button>}</div></div><div className="empty-budget-note"><span>本月参考预算</span><strong><AnimatedMoney cents={dashboard?.budgetCents ?? household.defaultMonthlyBudgetCents} /></strong><button className="text-button" onClick={() => onPage("budget")}>调整预算 <Icon name="arrow" size={14} /></button></div></section> : <section className="overview-grid">
       <article className="summary-card summary-main">
         <div className="summary-top"><span className="summary-label">{remaining < 0 ? "本月超出预算" : "本月可用余额"}</span><button className="summary-budget-button" onClick={() => onPage("budget")}>调整预算 <Icon name="arrow" size={14} /></button></div>
-        <strong className={`summary-amount ${remaining < 0 ? "summary-amount-over" : ""}`}>{formatMoney(Math.abs(remaining))}</strong>
+        <strong className={`summary-amount ${remaining < 0 ? "summary-amount-over" : ""}`}><AnimatedMoney cents={Math.abs(remaining)} /></strong>
         <div className="summary-bottom"><span>已支出 <strong>{formatMoney(dashboard.totalCents)}</strong></span><span>月预算 <strong>{formatMoney(dashboard.budgetCents)}</strong></span></div>
-        <div className="summary-progress"><div className="progress-label"><span>预算使用</span><span>{progress}%</span></div><div className="progress-track" role="progressbar" aria-label="预算使用" aria-valuenow={Math.min(progress, 100)} aria-valuetext={`已使用 ${progress}%`}><span style={{ width: `${Math.min(progress, 100)}%` }} className={remaining < 0 ? "over" : ""} /></div></div>
+        <div className="summary-progress"><div className="progress-label"><span>预算使用</span><span>{progress}%</span></div><div className="progress-track" role="progressbar" aria-label="预算使用" aria-valuenow={Math.min(progress, 100)} aria-valuetext={`已使用 ${progress}%`}><span style={{ width: `${Math.min(progress, 100)}%` }} className={remaining < 0 ? "over" : "progress-shimmer"} /></div></div>
       </article>
-      <article className={`summary-card summary-allowance ${remaining < 0 ? "allowance-over" : ""}`}><div className="summary-top"><span className="summary-label">{allowanceLabel}</span><span className="allowance-icon"><Icon name="chart" size={18} /></span></div><strong className="summary-amount">{formatMoney(allowance)}<small> / 天</small></strong><p>{metrics.period === "current" ? `本月还剩 ${metrics.daysRemainingInclusive} 天（含今天）` : metrics.period === "future" ? `按 ${metrics.daysInMonth} 天平均计算` : "过去月份按全月天数折算，仅供回看"}</p><div className="allowance-note">{remaining < 0 ? "当前已超预算；日均数值也会如实显示为负数。" : "按当前账面余额平摊，不代表消费建议。"}</div></article>
+      <article className={`summary-card summary-allowance ${remaining < 0 ? "allowance-over" : ""}`}><div className="summary-top"><span className="summary-label">{allowanceLabel}</span><span className="allowance-icon"><Icon name="chart" size={18} /></span></div><strong className="summary-amount"><AnimatedMoney cents={allowance} /><small> / 天</small></strong><p>{metrics.period === "current" ? `本月还剩 ${metrics.daysRemainingInclusive} 天（含今天）` : metrics.period === "future" ? `按 ${metrics.daysInMonth} 天平均计算` : "过去月份按全月天数折算，仅供回看"}</p><div className="allowance-note">{remaining < 0 ? "当前已超预算；日均数值也会如实显示为负数。" : "按当前账面余额平摊，不代表消费建议。"}</div></article>
     </section>}
+    <section className="insights-panel panel">
+      <div className="insights-header">
+        <div>
+          <span className="smart-pill"><Icon name="spark" size={14} />智能账本洞察</span>
+          <h3>本月消费节奏与成都参考诊断</h3>
+        </div>
+        <span className={`pace-badge pace-${insights.paceStatus}`}>{insights.paceLabel}</span>
+      </div>
+      {dashboard && dashboard.expenseCount > 0 && metrics.period === "current" && (
+        <div className="pace-compare">
+          <div className="pace-meter">
+            <div className="pace-meter-label"><span>时间进度</span><strong>{Math.round(insights.elapsedRatio * 100)}%</strong></div>
+            <div className="progress-track"><span style={{ width: `${Math.min(100, Math.round(insights.elapsedRatio * 100))}%` }} className="pace-bar-time" /></div>
+          </div>
+          <div className="pace-meter">
+            <div className="pace-meter-label"><span>预算消耗</span><strong>{Math.round(insights.spentRatio * 100)}%</strong></div>
+            <div className="progress-track"><span style={{ width: `${Math.min(100, Math.round(insights.spentRatio * 100))}%` }} className={insights.paceStatus === "over" ? "pace-bar-over" : insights.paceStatus === "watch" ? "pace-bar-watch" : "pace-bar-good"} /></div>
+          </div>
+        </div>
+      )}
+      <div className="insights-grid">
+        {insights.items.map((item, idx) => (
+          <article className={`insight-card insight-${item.tone}`} key={item.id} style={{ animationDelay: `${idx * 65}ms` }}>
+            <strong>{item.title}</strong>
+            <p>{item.detail}</p>
+          </article>
+        ))}
+      </div>
+    </section>
     <div className="section-row"><div><p className="eyebrow">SPENDING SNAPSHOT</p><h2>支出分布</h2></div><button className="text-button" onClick={() => onPage("expenses")}>全部明细 <Icon name="arrow" size={15} /></button></div>
     <section className="overview-lower">
-      <article className="panel category-panel"><div className="panel-heading"><div><h3>按分类</h3><span>本月各类支出情况</span></div><span className="panel-count">{dashboard?.expenseCount ?? 0} 笔</span></div>{dashboard?.expenseCount ? <div className="category-list">{CATEGORIES.map(({ id, label }) => {
+      <article className="panel category-panel"><div className="panel-heading"><div><h3>按分类</h3><span>本月各类支出情况</span></div><span className="panel-count">{dashboard?.expenseCount ?? 0} 笔</span></div>{dashboard?.expenseCount ? <div className="category-list">{CATEGORIES.map(({ id, label }, idx) => {
         const amount = totals?.[id] ?? 0;
-        return <div className="category-row" key={id}><div className={`category-icon category-${id}`}>{categoryIcon(id)}</div><div className="category-info"><div className="category-meta"><span>{label}</span><strong>{formatMoney(amount)}</strong></div><div className="category-track"><span style={{ width: `${Math.max(0, amount / maxCategory * 100)}%` }} /></div></div></div>;
+        return <div className="category-row" key={id} style={{ animationDelay: `${idx * 45}ms` }}><div className={`category-icon category-${id}`}>{categoryIcon(id)}</div><div className="category-info"><div className="category-meta"><span>{label}</span><strong>{formatMoney(amount)}</strong></div><div className="category-track"><span style={{ width: `${Math.max(0, amount / maxCategory * 100)}%` }} /></div></div></div>;
       })}</div> : <div className="panel-empty"><span className="panel-empty-icon"><Icon name="chart" /></span><p>记下一笔后，这里会显示支出分类。</p></div>}</article>
       <article className="panel recent-panel"><div className="panel-heading"><div><h3>最近记录</h3><span>家庭最近的日常支出</span></div><button className="small-link" onClick={() => onPage("expenses")}>查看全部 <Icon name="arrow" size={14} /></button></div>{expenses.length ? <div className="recent-list">{expenses.slice(0, 5).map((expense) => <ExpenseRow key={expense.id} expense={expense} compact onEdit={onEdit} />)}</div> : <div className="panel-empty"><span className="panel-empty-icon"><Icon name="list" /></span><p>账本还是空的，添加第一笔日常支出吧。</p><button className="text-button" onClick={onAdd}>添加支出 <Icon name="arrow" size={15} /></button></div>}</article>
     </section>
@@ -546,6 +695,13 @@ function ExpenseModal({ household, expense, draft, onClose, onSave }: {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const set = (field: keyof ExpenseDraft, value: string) => setForm((current) => ({ ...current, [field]: value }));
+  const suggestion = useMemo(() => {
+    const text = `${form.merchant} ${form.note}`.trim();
+    if (!text) return null;
+    const result = classifyExpenseText(text);
+    if (!result.matchedKeyword || result.category === form.category) return null;
+    return result;
+  }, [form.merchant, form.note, form.category]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     setError("");
@@ -557,7 +713,7 @@ function ExpenseModal({ household, expense, draft, onClose, onSave }: {
   };
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="dialog expense-dialog" role="dialog" aria-modal="true" aria-labelledby="expense-dialog-title">
     <button className="dialog-close icon-button" onClick={onClose} aria-label="关闭"><Icon name="close" /></button><p className="eyebrow">家庭账本 · 支出</p><h2 id="expense-dialog-title">{expense ? "编辑支出" : "记下一笔"}</h2><p className="dialog-subtitle">金额和分类先记清楚，其他信息可以稍后补充。</p>
-    <form onSubmit={submit} className="expense-form"><label>金额（元）<div className="input-prefix amount-input"><span>¥</span><input autoFocus type="number" min="0.01" max="1000000" step="0.01" placeholder="0.00" value={form.amount} onChange={(event) => set("amount", event.target.value)} required /></div></label><div className="form-grid"><label>支出分类<select value={form.category} onChange={(event) => set("category", event.target.value)}>{CATEGORIES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label><label>家庭成员<select value={form.memberName} onChange={(event) => set("memberName", event.target.value)}>{household.memberNames.map((name) => <option key={name}>{name}</option>)}</select></label></div><div className="form-grid"><label>日期<input type="date" value={form.date} onChange={(event) => set("date", event.target.value)} required /></label><label>商家（选填）<input maxLength={120} value={form.merchant} onChange={(event) => set("merchant", event.target.value)} placeholder="如：附近菜市场" /></label></div><label>备注（选填）<input maxLength={240} value={form.note} onChange={(event) => set("note", event.target.value)} placeholder="补充说明" /></label>{form.receiptFingerprint && <p className="receipt-linked"><Icon name="check" size={14} />此记录关联一张已确认的小票</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" onClick={onClose}>取消</button><button className="button button-primary" disabled={saving}>{saving ? "保存中…" : expense ? "保存修改" : "确认记账"}</button></div></form>
+    <form onSubmit={submit} className="expense-form"><label>金额（元）<div className="input-prefix amount-input"><span>¥</span><input autoFocus type="number" min="0.01" max="1000000" step="0.01" placeholder="0.00" value={form.amount} onChange={(event) => set("amount", event.target.value)} required /></div></label><div className="form-grid"><label>支出分类<select value={form.category} onChange={(event) => set("category", event.target.value)}>{CATEGORIES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label><label>家庭成员<select value={form.memberName} onChange={(event) => set("memberName", event.target.value)}>{household.memberNames.map((name) => <option key={name}>{name}</option>)}</select></label></div><div className="form-grid"><label>日期<input type="date" value={form.date} onChange={(event) => set("date", event.target.value)} required /></label><label>商家（选填）<input maxLength={120} value={form.merchant} onChange={(event) => set("merchant", event.target.value)} placeholder="如：附近菜市场" /></label></div><label>备注（选填）<input maxLength={240} value={form.note} onChange={(event) => set("note", event.target.value)} placeholder="补充说明" /></label>{suggestion && <button type="button" className="smart-suggest-pill" onClick={() => set("category", suggestion.category)}><Icon name="spark" size={14} />检测到「{suggestion.matchedKeyword}」，推荐改为「{CATEGORY_LABELS[suggestion.category]}」· 点击应用</button>}{form.receiptFingerprint && <p className="receipt-linked"><Icon name="check" size={14} />此记录关联一张已确认的小票</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" onClick={onClose}>取消</button><button className="button button-primary" disabled={saving}>{saving ? "保存中…" : expense ? "保存修改" : "确认记账"}</button></div></form>
   </section></div>;
 }
 
@@ -677,13 +833,19 @@ function ScanPage({ household, month, onSave, onManual }: {
       if (!taskControllerRef.current.isCurrent(token) || generation !== fileGenerationRef.current || selectedFileRef.current !== selected) return;
       setOcrText(data.text);
       const parsed = parseReceiptAmount(data.text);
+      const inferred = inferReceiptDetails(data.text);
+      const autoNotes: string[] = [];
+      if (inferred.merchant) { setMerchant(inferred.merchant); autoNotes.push(`商家「${inferred.merchant}」`); }
+      if (inferred.date) { setDate(inferred.date); autoNotes.push(`日期 ${inferred.date}`); }
+      if (inferred.categoryMatched) { setCategory(inferred.category); autoNotes.push(`分类「${CATEGORY_LABELS[inferred.category]}」`); }
+      const autoHint = autoNotes.length ? `；已智能预填：${autoNotes.join("、")}` : "";
       if (parsed.status === "found" && parsed.amountCents !== null) {
         setAmount((parsed.amountCents / 100).toFixed(2));
-        setMessage(`识别到候选金额 ${formatMoney(parsed.amountCents)}，请核对小票后再确认。`);
+        setMessage(`识别到候选金额 ${formatMoney(parsed.amountCents)}${autoHint}，请核对小票后再确认。`);
       } else if (parsed.status === "ambiguous") {
-        setAmount(""); setMessage(`小票中有多个可能金额（${parsed.candidates.map((value) => formatMoney(value)).join("、")}），请手动核对填写。`);
+        setAmount(""); setMessage(`小票中有多个可能金额（${parsed.candidates.map((value) => formatMoney(value)).join("、")}）${autoHint}，请手动核对填写。`);
       } else {
-        setAmount(""); setMessage("没有找到明确的实付或合计金额。请查看识别文字并手动填写。");
+        setAmount(""); setMessage(`没有找到明确的实付或合计金额${autoHint}。请查看识别文字并手动填写。`);
       }
       setStatus("ready");
     } catch {
@@ -735,7 +897,7 @@ function ScanPage({ household, month, onSave, onManual }: {
     <section className="scan-layout"><div className="scan-main panel"><div className="scan-step"><span className="step-number">01</span><div><h3>选择一张购物小票</h3><p>支持 JPEG、PNG、WebP，单张不超过 10 MB。</p></div></div>
       <input ref={reselectRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={status === "working" || saving} onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} />
       {status === "error" && !file && <div className="scan-message message-error"><Icon name="alert" size={17} /><span>{message}</span></div>}
-      {!file ? <div className="upload-drop"><div className="upload-symbol"><Icon name="camera" size={26} /></div><strong>拍下小票，或选择已有照片</strong><p>图片仅在当前设备上识别，不会上传或保存到服务器。</p><div className="upload-actions"><button className="button button-primary" disabled={saving} onClick={() => cameraRef.current?.click()}><Icon name="camera" size={17} />打开相机</button><button className="button button-secondary" disabled={saving} onClick={() => uploadRef.current?.click()}>选择照片</button></div><input ref={cameraRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={saving} onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /><input ref={uploadRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /><span className="upload-divider">摄像头不可用？也可以直接手动记账。</span><button className="text-button" onClick={onManual}>手动填写支出 <Icon name="arrow" size={14} /></button></div> : <div className="receipt-workspace"><div className="receipt-preview">{preview && <img src={preview} alt="所选小票预览" />}<button className="remove-image icon-button" aria-label="移除图片" disabled={status === "working" || saving} onClick={removeSelectedFile}><Icon name="close" /></button></div><div className="receipt-actions"><div className="receipt-file-name"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB · 图片不会上传</span></div><button className="button button-primary" disabled={status === "working" || saving} onClick={() => void runOCR()}>{status === "working" ? "识别中…" : status === "ready" ? "重新识别" : "开始本地识别"}<Icon name="spark" size={16} /></button><button className="text-button" disabled={status === "working" || saving} onClick={() => reselectRef.current?.click()}>重新选择</button></div>{status === "working" && <div className="ocr-progress"><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><span>{progress}%</span><button className="text-button" onClick={cancelOCR}>取消</button></div>}
+      {!file ? <div className="upload-drop"><div className="upload-symbol"><Icon name="camera" size={26} /></div><strong>拍下小票，或选择已有照片</strong><p>图片仅在当前设备上识别，不会上传或保存到服务器。</p><div className="upload-actions"><button className="button button-primary" disabled={saving} onClick={() => cameraRef.current?.click()}><Icon name="camera" size={17} />打开相机</button><button className="button button-secondary" disabled={saving} onClick={() => uploadRef.current?.click()}>选择照片</button></div><input ref={cameraRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" disabled={saving} onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /><input ref={uploadRef} className="visually-hidden" type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(event) => { void selectFile(event.target.files?.[0]); event.currentTarget.value = ""; }} /><span className="upload-divider">摄像头不可用？也可以直接手动记账。</span><button className="text-button" onClick={onManual}>手动填写支出 <Icon name="arrow" size={14} /></button></div> : <div className="receipt-workspace"><div className={`receipt-preview ${status === "working" ? "scanning" : ""}`}>{preview && <img src={preview} alt="所选小票预览" />}{status === "working" && <div className="scan-laser-overlay" aria-hidden="true"><span className="scan-laser-line" /><span className="scan-progress-pill">本地识别中 {progress}%</span></div>}<button className="remove-image icon-button" aria-label="移除图片" disabled={status === "working" || saving} onClick={removeSelectedFile}><Icon name="close" /></button></div><div className="receipt-actions"><div className="receipt-file-name"><strong>{file.name}</strong><span>{(file.size / 1024 / 1024).toFixed(2)} MB · 图片不会上传</span></div><button className="button button-primary" disabled={status === "working" || saving} onClick={() => void runOCR()}>{status === "working" ? "识别中…" : status === "ready" ? "重新识别" : "开始本地识别"}<Icon name="spark" size={16} /></button><button className="text-button" disabled={status === "working" || saving} onClick={() => reselectRef.current?.click()}>重新选择</button></div>{status === "working" && <div className="ocr-progress"><div className="progress-track"><span style={{ width: `${progress}%` }} /></div><span>{progress}%</span><button className="text-button" onClick={cancelOCR}>取消</button></div>}
       {message && <div className={`scan-message ${status === "error" ? "message-error" : ""}`}><Icon name={status === "error" ? "alert" : "spark"} size={17} /><span>{message}</span></div>}
       {file && status !== "working" && <div className="scan-review">
         <label>候选金额（元）<div className="input-prefix amount-input"><span>¥</span><input type="number" min="0.01" max="1000000" step="0.01" placeholder="需人工核对" value={amount} onChange={(event) => setAmount(event.target.value)} /></div></label>
@@ -820,7 +982,24 @@ function BudgetPage({ month, household, dashboard, expenses, onSaveBudget, onSav
       <button className="button button-secondary" onClick={onOpenMap}><Icon name="location" size={16} />打开地图</button>
     </section>
     <section className="budget-overview-grid"><article className="budget-total-card"><div className="budget-total-top"><span>这个月的家庭预算</span><span className="budget-month-badge">{month.replace("-", " / ")}</span></div><label className="budget-edit-input"><span>¥</span><input aria-label="月预算金额" type="number" min="0.01" max="1000000" step="0.01" value={budgetValue} onChange={(event) => setBudgetValue(event.target.value)} /></label><p>每个月单独保存。修改当前月份，不会覆盖其他月份的历史预算。</p><div className="budget-total-footer"><span>已记录 {formatMoney(dashboard?.totalCents ?? 0)}</span><strong className={(dashboard?.remainingCents ?? 0) < 0 ? "status-over" : "status-good"}>{(dashboard?.remainingCents ?? 0) < 0 ? `超出 ${formatMoney(Math.abs(dashboard?.remainingCents ?? 0))}` : `剩余 ${formatMoney(dashboard?.remainingCents ?? 0)}`}</strong></div></article><article className="budget-context-card"><div className="context-icon"><Icon name="spark" /></div><p className="eyebrow">先从适合自己的方式开始</p><h3>下面是可编辑的分配思路，<br />不是标准答案。</h3><p>比例是示例策略；价格是有来源的历史参考。请按家庭实际支出和当地当天价格调整。</p></article></section>
-    <div className="section-row budget-section-heading"><div><p className="eyebrow">MONTHLY ALLOCATION</p><h2>分类预算分配</h2><p>调整比例，分配金额按分取整且合计准确。</p></div><div className={`percent-total ${percentTotal === 100 ? "balanced" : "unbalanced"}`}><strong>{percentTotal}%</strong><span>{percentTotal === 100 ? "已平衡" : "需合计100%"}</span></div></div>
+    <div className="section-row budget-section-heading"><div><p className="eyebrow">MONTHLY ALLOCATION</p><h2>分类预算分配</h2><p>调整比例，或一键应用成都生活模式与智能优化方案。</p></div><div className={`percent-total ${percentTotal === 100 ? "balanced" : "unbalanced"}`}><strong>{percentTotal}%</strong><span>{percentTotal === 100 ? "已平衡" : "需合计100%"}</span></div></div>
+    <section className="smart-preset-strip">
+      {BUDGET_PRESETS.map((preset) => (
+        <button key={preset.id} type="button" className="preset-card" onClick={() => setAllocations({ ...preset.allocations })}>
+          <strong>{preset.label}</strong>
+          <span>{preset.summary}</span>
+        </button>
+      ))}
+      <button
+        type="button"
+        className="preset-card preset-smart"
+        disabled={!dashboard || dashboard.totalCents === 0}
+        onClick={() => { if (dashboard) setAllocations(suggestSmartAllocations(dashboard.categoryTotals, allocations)); }}
+      >
+        <strong><Icon name="spark" size={14} />按本月消费智能优化</strong>
+        <span>{dashboard && dashboard.totalCents > 0 ? "结合本月实际支出与当前策略平滑重算，合计精准 100%。" : "记录本月支出后即可基于消费习惯智能生成。"}</span>
+      </button>
+    </section>
     <section className="panel allocation-panel"><div className="allocation-head"><span>支出分类</span><span>预算比例</span><span>分配金额</span><span>本月已用</span></div>{CATEGORIES.map(({ id, label }) => {
       const spent = dashboard?.categoryTotals[id] ?? 0;
       const share = budgetShares[id];

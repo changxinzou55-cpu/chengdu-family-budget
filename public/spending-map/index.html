@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>附近花销地图 · 蓉城家账</title>
+<link rel="stylesheet" href="./leaflet.css">
+<link rel="stylesheet" href="./map.css">
+</head>
+<body>
+<main class="wrap">
+<div class="grid">
+    <section class="panel" aria-labelledby="map-title">
+      <div class="pad toolbar">
+        <div class="row spread"><h2 id="map-title">附近商家</h2><div class="row"><button class="btn" id="locate">使用我的位置</button><button class="btn plain" id="reset">回到成都</button></div></div>
+        <div class="row" role="group" aria-label="地图来源">
+          <button class="btn" id="amap-mode" aria-pressed="true">高德地图</button>
+          <button class="btn" id="ledger-map-mode" aria-pressed="false">账本地图</button>
+        </div>
+        <div class="row" role="group" aria-label="高德周边搜索" id="amap-filters">
+          <button class="btn" data-amap="超市" aria-pressed="true">超市</button>
+          <button class="btn" data-amap="便利店" aria-pressed="false">便利店</button>
+          <button class="btn" data-amap="理发店" aria-pressed="false">理发店</button>
+          <button class="btn" data-amap="生活服务" aria-pressed="false">生活服务</button>
+        </div>
+        <div class="row spread" id="ledger-map-controls" hidden><div class="row" role="group" aria-label="账本商家分类" id="filters"><button class="btn" data-kind="all" aria-pressed="true">全部</button><button class="btn" data-kind="grocery" aria-pressed="false">超市 / 便利店</button><button class="btn" data-kind="hair" aria-pressed="false">理发店</button><button class="btn" data-kind="other" aria-pressed="false">生活服务</button></div><button class="btn primary" id="search">搜索地图中心</button></div>
+      </div>
+      <iframe id="amap" title="高德周边商家地图" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      <div id="map" aria-label="可拖动和缩放的账本商家地图" hidden></div>
+      <div class="map-note row spread"><span id="map-note" role="status"></span><a id="amap-link" target="_blank" rel="noopener noreferrer">在高德打开</a></div>
+      <div class="pad"><div class="row spread list-head"><h3>账本商家</h3><button class="btn" id="add-store" hidden>添加商家</button></div><p class="status" id="amap-store-help">可以把在高德找到的门店添加到账本，再记录报价并计入计划。</p><div id="ledger-stores" hidden><p class="status" id="shops-status" role="status"></p><div class="shops" id="shops"></div></div></div>
+    </section>
+    <div class="stack">
+      <section class="panel pad detail" aria-labelledby="price-title">
+        <div class="row spread"><h2 id="price-title">门店价格</h2><span class="badge" id="kind" hidden></span></div>
+        <h3 id="picked" hidden></h3><p class="hint" id="address" hidden></p>
+        <p class="status" id="price-status" role="status">在账本地图中选择门店，或添加商家记录报价。</p>
+        <div class="row" id="quote-actions" hidden><button class="btn" id="add-price">记录本店报价</button><button class="btn" id="refresh-price">刷新公开报价</button></div>
+        <div class="price-list" id="prices"></div>
+      </section>
+      <section class="panel plan" aria-labelledby="plan-title">
+        <div class="topline row spread"><div><h2 id="plan-title">本月花销计划</h2><small id="month" class="period"></small></div><output class="big" id="total">¥0.00</output></div>
+        <div class="pad">
+          <div class="plan-inputs">
+            <label>账本预算（元）<input id="budget" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" readonly></label>
+            <label>账本已花（元）<input id="spent" type="number" min="0" max="1000000" step="0.01" inputmode="decimal" readonly></label>
+          </div>
+          <progress id="meter" class="meter" aria-label="预算使用比例" value="0" max="1"></progress>
+          <p id="balance" class="status" aria-live="polite"></p>
+          <div id="plan-items"></div>
+          <p class="hint">预算和已花金额来自所选账期。计划只预留预计支出，实际付款后请在账本记账，并移除对应的计划项。</p>
+        </div>
+      </section>
+    </div>
+  </div>
+  <footer class="foot">点击定位才会读取位置，当前地图服务会收到近似搜索坐标。手动报价和计划仅保存在当前浏览器，不会同步到家庭账本。<br>地图与地点：<a href="https://www.amap.com/" target="_blank" rel="noopener">高德地图</a>、<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap 贡献者</a>。公开报价：<a href="https://prices.openfoodfacts.org/" target="_blank" rel="noopener">Open Food Facts · Open Prices</a>，以记录日期和门店实际价格为准。</footer>
+</main>
+<dialog id="editor"><form id="form"><h2 id="form-title"></h2><div class="formgrid" id="fields"></div><p id="form-error" class="status bad" role="alert" hidden></p><div class="row"><button class="btn primary" type="submit">保存</button><button class="btn" type="button" id="cancel">取消</button></div></form></dialog>
+<dialog id="compare-dialog"><h2 id="compare-title"></h2><p class="hint">同一条码或相同名称及计价单位。手工记录请核对规格，按报价日期判断是否仍有效。</p><div id="compare-items"></div><button class="btn" id="compare-close">关闭</button></dialog>
+<script defer src="./leaflet.js"></script>
+<script defer src="./map.js"></script>
+</body>
+</html>

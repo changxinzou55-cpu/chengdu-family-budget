@@ -51,6 +51,12 @@ npm run build
 
 本地中文 OCR shell smoke 需先在虚拟环境中安装测试用 Python 依赖：`python3 -m venv "$HOME/.cache/chengdu-family-budget-ocr/venv"`、`"$HOME/.cache/chengdu-family-budget-ocr/venv/bin/python" -m pip install -r scripts/requirements-ocr-smoke.txt`，然后用 `PYTHON="$HOME/.cache/chengdu-family-budget-ocr/venv/bin/python" npm run ocr:smoke` 运行。脚本会将 Noto CJK 字体和生成的小票保存在同一缓存目录，不会加入仓库；可用 `PYTHON` 指定安装了 Pillow 的解释器。
 
+## 附近花销地图
+
+从主导航的「花销地图」或「预算参考」打开。地图使用所选账期的预算与已记支出计算计划后的余额。手工报价和计划在当前浏览器内按家庭、账期保存，计划不会直接生成支出记录。
+
+默认使用高德地图的官方嵌入页，搜索所选位置周边的超市、便利店、理发店和生活服务。找到的门店可手动加入账本地图，记录报价并计入计划。账本地图使用 OpenStreetMap，其超市公开报价来自 Open Food Facts · Open Prices，并显示记录日期。账本地图在线搜索暂不可用时，成都中心保留已标注日期的商家快照。定位由用户触发。
+
 ## 公开部署（Fly.io）
 
 仓库包含 `Dockerfile`、`fly.toml` 和生产环境安全配置。容器默认 `REQUIRE_HTTPS=true`（HTTP 重定向到 HTTPS 并发送 HSTS；`/api/health` 健康检查不重定向）、`TRUST_PROXY=true`（信任代理头的客户端 IP，用于限流）并监听 `0.0.0.0:8080`。SQLite 数据放在 `/data`，必须挂载持久卷，否则数据会在重启后丢失。

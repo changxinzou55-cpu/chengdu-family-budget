@@ -109,7 +109,8 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 .empty-banner .eyebrow { margin-bottom: 8px; }
 .empty-banner h2 { margin: 0 0 7px; font-family: "Noto Serif SC", serif; font-size: 21px; font-weight: 600; }
 .empty-banner p:not(.eyebrow) { margin-bottom: 14px; color: #788186; font-size: 12px; }
-.empty-actions { display: flex; align-items: center; gap: 17px; }
+.empty-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 17px; }
+.empty-actions > button { white-space: nowrap; }
 .empty-budget-note { margin-left: auto; min-width: 156px; padding-left: 25px; border-left: 1px solid var(--line); }
 .empty-budget-note span, .empty-budget-note small { display: block; color: var(--muted); font-size: 12px; }
 .empty-budget-note strong { display: block; margin: 8px 0 5px; font-size: 22px; font-variant-numeric: tabular-nums; }
@@ -616,7 +617,7 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
   .welcome-card { padding: 21px 18px 18px; }
   .welcome-copy { margin: 23px 0 17px; }
   .welcome-copy h1 { font-size: 25px; }
-  .mobile-nav { height: calc(61px + env(safe-area-inset-bottom)); position: fixed; inset: auto 0 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); padding: 5px 4px env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: rgba(255,254,250,.96); backdrop-filter: blur(12px); }
+  .mobile-nav { height: calc(61px + env(safe-area-inset-bottom)); position: fixed; inset: auto 0 0; z-index: 30; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 5px 4px env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: rgba(255,254,250,.96); backdrop-filter: blur(12px); }
   .mobile-nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font-size: 12px; }
   .mobile-nav button.active { color: var(--navy); font-weight: 600; }
   .mobile-nav button.active svg { color: var(--green); }
@@ -626,7 +627,6 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
   .content-wrap { padding-inline: 11px; }
   .topbar { padding-inline: 11px; }
   .topbar-family strong { max-width: 92px; }
-  .month-picker input { width: 108px; }
   .basket-table-head, .basket-row { grid-template-columns: .62fr 1.2fr .9fr .62fr; }
   .basket-row label input { width: 36px; }
   .basket-row label.unit-price-input input { width: 34px; }
@@ -640,12 +640,114 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 @media (max-width: 900px) {
   input, select, textarea { font-size: 16px !important; }
   .budget-edit-input input { font-size: 29px !important; }
-  .month-picker input { width: 132px; }
+  .month-picker input { width: 152px; }
   .basket-row label input { width: 52px; }
   .basket-row label.unit-price-input input { width: 53px; }
   .scan-review .review-fields { grid-template-columns: 1fr; }
 }
 
+@media (max-width: 780px) {
+  .empty-banner { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .empty-budget-note {
+    grid-column: 1 / -1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline;
+    gap: 6px 12px; margin: 0; padding: 12px 0 0; border-top: 1px solid var(--line); border-left: 0;
+  }
+  .empty-budget-note strong { margin: 0; }
+}
+
+@media (max-width: 365px) {
+  .month-picker input { width: 134px; }
+}
+
 .access-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .danger-outline { color: var(--red); }
 .danger-outline:hover { background: var(--red-soft); }
+
+.spending-map-entry { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 20px; padding: 16px 18px; margin-bottom: 16px; }
+.spending-map-entry h3 { margin: 0 0 4px; }
+.spending-map-entry p { margin: 0; color: var(--muted); }
+.spending-map-frame { display: block; width: 100%; border: 0; }
+@media (max-width: 400px) {
+  .mobile-nav button { font-size: 11px; }
+}
+
+/* Forest-green accents connect the sign-in and monthly ledger. */
+:root {
+  --canvas: #f3f5f1;
+  --paper: #fffefa;
+  --ink: #182b25;
+  --ink-soft: #465a52;
+  --muted: #586a62;
+  --navy: #185647;
+  --navy-hover: #104235;
+  --line: #dde6df;
+  --green: #276849;
+  --shadow: 0 10px 29px rgba(30, 63, 48, .055);
+}
+
+.topbar { background: rgba(243, 245, 241, .94); }
+.panel, .summary-card, .empty-banner { border-radius: 14px; }
+.nav-item.selected { background: #e4eee8; }
+.page-note, .eyebrow, .mode-switch button:not(.active) { color: var(--muted); }
+.summary-card.summary-main { background: #153d34; border-color: #153d34; }
+.summary-main .summary-amount { font-size: clamp(30px, 4vw, 44px); }
+.summary-main .summary-amount-over { color: #ffc8bc; }
+.summary-main .summary-label, .summary-main .progress-label, .summary-main .summary-bottom { color: #d9e9e0; }
+.summary-main .summary-bottom { justify-content: flex-start; flex-wrap: wrap; gap: 5px 19px; }
+.summary-main .summary-bottom strong { color: #f9fefa; }
+.summary-main .progress-track { background: #467166; }
+.summary-budget-button {
+  min-height: 32px; display: inline-flex; align-items: center; gap: 6px;
+  padding: 0 9px; border: 1px solid #709488; border-radius: 7px;
+  background: transparent; color: #f4faf6; font-size: 12px;
+}
+.summary-budget-button:hover { background: #28594c; }
+.summary-budget-button:focus-visible, .welcome-try:focus-visible { outline-color: #f4faf6; }
+
+.welcome-screen {
+  background: radial-gradient(ellipse at 75% 12%, #e4eee6 0, transparent 53%), var(--canvas);
+  padding: clamp(16px, 5vw, 52px);
+}
+.welcome-layout {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  width: min(100%, 1010px); border: 1px solid var(--line); border-radius: 21px;
+  overflow: hidden; background: var(--paper); box-shadow: 0 22px 65px rgba(26, 56, 42, .1);
+}
+.welcome-intro {
+  min-width: 0; display: flex; flex-direction: column;
+  align-items: flex-start; justify-content: center;
+  gap: clamp(19px, 3.4vw, 31px); padding: clamp(23px, 4.9vw, 60px);
+  background: linear-gradient(145deg, #1e5344, #12362e); color: #f4faf6;
+}
+.welcome-intro .brand-lockup { padding: 0; color: inherit; }
+.welcome-intro .brand-lockup small { color: #c1ded0; font-size: 11px; }
+.welcome-intro .brand-mark { background: #e7f0e9; color: #184a3a; }
+.welcome-intro h1 { margin: 0; color: inherit; font-size: clamp(27px, 4.05vw, 48px); line-height: 1.4; }
+.welcome-functions { display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; color: #d8eae1; }
+.welcome-functions li { display: flex; align-items: center; gap: 9px; }
+.welcome-functions svg { flex: 0 0 auto; color: #a6dbc4; }
+.welcome-try { min-height: 42px; padding-inline: 14px; background: #eaf4ed; color: #174a39; }
+.welcome-try:hover { background: #d7ebde; }
+.welcome-card { width: auto; align-self: center; padding: clamp(22px, 4vw, 45px); border: 0; border-radius: 0; box-shadow: none; }
+.welcome-form-title { margin: 0 0 16px; font-size: clamp(20px, 3vw, 27px); }
+.welcome-card .privacy-line { justify-content: flex-start; color: var(--muted); }
+
+.demo-shell { min-height: 100vh; }
+.demo-topbar {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 14px clamp(12px, 5vw, 42px); background: var(--paper); border-bottom: 1px solid var(--line);
+}
+.demo-shell .content-wrap { max-width: 980px; }
+.demo-message { margin: 0 0 12px; color: var(--muted); }
+.demo-nav { display: flex; flex-wrap: wrap; gap: 9px; margin: 0 0 22px; }
+.demo-shell .notice { margin: 0 0 16px; }
+.demo-budget { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin-bottom: 18px; padding: 14px; }
+.demo-budget label { display: grid; gap: 5px; font-size: 12px; color: var(--ink-soft); }
+.demo-budget input { min-height: 38px; min-width: 0; width: 145px; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); }
+
+@media (max-width: 680px) {
+  .welcome-layout { max-width: 490px; grid-template-columns: 1fr; }
+  .welcome-intro { gap: 13px; }
+  .welcome-functions { font-size: 13px; gap: 6px; }
+  .welcome-card { padding: 20px 19px 22px; }
+}

@@ -109,7 +109,8 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 .empty-banner .eyebrow { margin-bottom: 8px; }
 .empty-banner h2 { margin: 0 0 7px; font-family: "Noto Serif SC", serif; font-size: 21px; font-weight: 600; }
 .empty-banner p:not(.eyebrow) { margin-bottom: 14px; color: #788186; font-size: 12px; }
-.empty-actions { display: flex; align-items: center; gap: 17px; }
+.empty-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 17px; }
+.empty-actions > button { white-space: nowrap; }
 .empty-budget-note { margin-left: auto; min-width: 156px; padding-left: 25px; border-left: 1px solid var(--line); }
 .empty-budget-note span, .empty-budget-note small { display: block; color: var(--muted); font-size: 12px; }
 .empty-budget-note strong { display: block; margin: 8px 0 5px; font-size: 22px; font-variant-numeric: tabular-nums; }
@@ -626,7 +627,6 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
   .content-wrap { padding-inline: 11px; }
   .topbar { padding-inline: 11px; }
   .topbar-family strong { max-width: 92px; }
-  .month-picker input { width: 108px; }
   .basket-table-head, .basket-row { grid-template-columns: .62fr 1.2fr .9fr .62fr; }
   .basket-row label input { width: 36px; }
   .basket-row label.unit-price-input input { width: 34px; }
@@ -640,10 +640,23 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 @media (max-width: 900px) {
   input, select, textarea { font-size: 16px !important; }
   .budget-edit-input input { font-size: 29px !important; }
-  .month-picker input { width: 132px; }
+  .month-picker input { width: 152px; }
   .basket-row label input { width: 52px; }
   .basket-row label.unit-price-input input { width: 53px; }
   .scan-review .review-fields { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 780px) {
+  .empty-banner { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .empty-budget-note {
+    grid-column: 1 / -1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline;
+    gap: 6px 12px; margin: 0; padding: 12px 0 0; border-top: 1px solid var(--line); border-left: 0;
+  }
+  .empty-budget-note strong { margin: 0; }
+}
+
+@media (max-width: 365px) {
+  .month-picker input { width: 134px; }
 }
 
 .access-actions { display: flex; flex-wrap: wrap; gap: 8px; }

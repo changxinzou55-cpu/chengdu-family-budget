@@ -23,9 +23,14 @@ const element=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null
 const button=(text,fn)=>{const e=element('button',text,'btn');e.type='button';e.addEventListener('click',fn);return e;};
 
 const map=L.map('map',{scrollWheelZoom:false,minZoom:4,maxZoom:19}).setView(chengdu,14);
-const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+const tiles=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
 let tileFailed=false;
-tiles.on('tileerror',()=>{if(!tileFailed){tileFailed=true;message('map-note','地图底图暂时加载失败，仍可使用商家列表和预算。');}});
+let usingAmap=true, amapKeyword='超市';
+tiles.on('tileerror',()=>{
+  if(tileFailed)return;
+  tileFailed=true;
+  if(!usingAmap)message('map-note','账本地图底图暂时无法加载，仍可使用商家列表和预算。');
+});
 const pins=L.layerGroup().addTo(map);
 let filter='all', online=chengduSnapshot, selected=null, publicQuotes=[], checked='', searchEpoch=0, priceEpoch=0;
 const cache=new Map(), storePrices=new Map(), knownStores=new Map();
@@ -36,6 +41,55 @@ const km=(a,b)=>{
   return 12742*Math.asin(Math.sqrt(Math.min(1,s)));
 };
 const distance=d=>d<1?Math.round(d*1000)+' 米':d.toFixed(1)+' 公里';
+
+// Convert browser and OpenStreetMap coordinates (WGS84) for the GCJ-02 map in China.
+function amapCoordinates({lat,lng}){
+  if(lng<72.004||lng>137.8347||lat<0.8293||lat>55.8271)return {lat,lng};
+  const x=lng-105, y=lat-35, pi=Math.PI;
+  const common=(20*Math.sin(6*x*pi)+20*Math.sin(2*x*pi))*2/3;
+  const latitudeOffset=-100+2*x+3*y+0.2*y*y+0.1*x*y+0.2*Math.sqrt(Math.abs(x))+common
+    +(20*Math.sin(y*pi)+40*Math.sin(y*pi/3)+160*Math.sin(y*pi/12)+320*Math.sin(y*pi/30))*2/3;
+  const longitudeOffset=300+x+2*y+0.1*x*x+0.1*x*y+0.1*Math.sqrt(Math.abs(x))+common
+    +(20*Math.sin(x*pi)+40*Math.sin(x*pi/3)+150*Math.sin(x*pi/12)+300*Math.sin(x*pi/30))*2/3;
+  const rad=lat*pi/180, eccentricity=0.006693421622965943;
+  const magic=1-eccentricity*Math.sin(rad)**2, semiMajorAxis=6378245;
+  return {
+    lat:lat+latitudeOffset*180/(semiMajorAxis*(1-eccentricity)/magic**1.5*pi),
+    lng:lng+longitudeOffset*180/(semiMajorAxis/Math.sqrt(magic)*Math.cos(rad)*pi),
+  };
+}
+function updateAmap(){
+  const center=map.wrapLatLng(map.getCenter());
+  const point=amapCoordinates({lat:Number(center.lat.toFixed(3)),lng:Number(center.lng.toFixed(3))});
+  const url=new URL('https://www.amap.com/ssr/embed/search');
+  url.search=new URLSearchParams({keyword:amapKeyword,lng:point.lng.toFixed(5),lat:point.lat.toFixed(5),radius:'2000',zoom:'14',platform:'pc',src:'rongcheng-family-ledger'}).toString();
+  if($('amap').src!==url.href)$('amap').src=url.href;
+  $('amap-link').href=url.href;
+  message('map-note','高德地图 · 搜索所选位置周围约 2 公里的'+amapKeyword+'。');
+}
+function showMap(amap, refresh=true){
+  const center=map.getCenter();
+  usingAmap=amap;
+  $('amap-mode').setAttribute('aria-pressed',String(amap));
+  $('ledger-map-mode').setAttribute('aria-pressed',String(!amap));
+  for(const id of ['amap','amap-filters','amap-link','amap-store-help'])$(id).hidden=!amap;
+  for(const id of ['map','ledger-map-controls','ledger-stores'])$(id).hidden=amap;
+  if(amap){
+    if(map.hasLayer(tiles))map.removeLayer(tiles);
+    updateAmap();
+    return;
+  }
+  map.invalidateSize({pan:false});
+  map.setView(center,map.getZoom(),{animate:false});
+  if(!map.hasLayer(tiles))tiles.addTo(map);
+  message('map-note',tileFailed?'账本地图底图暂时无法加载，仍可使用商家列表和预算。':'账本地图 · 拖动地图后，点「搜索地图中心」更新下方商家。');
+  if(refresh&&km(focusSpot,map.wrapLatLng(center))>0.1)findStores();
+}
+function setSearchCenter(center,zoom){
+  map.setView(center,zoom,{animate:false});
+  if(usingAmap)updateAmap();else findStores();
+}
+
 const supplier=async (url,options={})=>{
   const response=await fetch(url,{...options,signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw new Error(String(response.status));
@@ -215,7 +269,7 @@ function renderPlan(){
 }
 let submit=null;
 const fields={
-  store:'<label class="wide">门店名称<input name="name" required maxlength="80" placeholder="门店或分店名"></label><label>分类<select name="kind"><option value="grocery">超市</option><option value="hair">理发店</option><option value="other">生活服务</option></select></label><label>地址（可选）<input name="address" maxlength="120"></label><p class="hint wide">门店将标在当前地图中心。可先拖动地图到门店位置。</p>',
+  store:'<label class="wide">门店名称<input name="name" required maxlength="80" placeholder="门店或分店名"></label><label>分类<select name="kind"><option value="grocery">超市</option><option value="hair">理发店</option><option value="other">生活服务</option></select></label><label>地址（可选）<input name="address" maxlength="120"></label><p class="hint wide">门店会标在账本地图的中心。要调整标注位置，请先切换到账本地图并拖动。</p>',
   quote:'<label class="wide">商品或服务<input name="name" required maxlength="80" placeholder="例如：鲜牛奶 1 升 / 基础剪发"></label><label>价格（元）<input name="price" type="number" inputmode="decimal" required min="0" max="1000000" step="0.01"></label><label>每个计价单位<input name="unit" required maxlength="20" placeholder="瓶、公斤、次"></label><label class="wide">报价日期<input name="date" type="date" required></label>',
   plan:'<label class="wide">本月计划数量<input name="count" type="number" required min="1" max="1000" step="1" value="1"></label>'
 };
@@ -239,6 +293,7 @@ $('add-store').addEventListener('click',()=>edit('添加商家','store',f=>{
   const name=clean(f,'name'), c=map.wrapLatLng(map.getCenter()); if(!name)throw Error('请输入门店名称。');
   const s={id:'local-'+crypto.randomUUID(),name,kind:clean(f,'kind'),address:clean(f,'address'),lat:c.lat,lng:c.lng};
   data.stores.push(s);focusSpot=c;filter='all';document.querySelectorAll('[data-kind]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.kind==='all')));
+  showMap(false,false);
   message('shops-status','已添加门店，可为它记录报价。');pick(s);
 }));
 $('add-price').addEventListener('click',()=>edit('记录'+selected.name+'的报价','quote',f=>{
@@ -249,13 +304,22 @@ $('add-price').addEventListener('click',()=>edit('记录'+selected.name+'的报�
 }));
 $('refresh-price').addEventListener('click',refreshPrices);
 $('search').addEventListener('click',findStores);
-$('reset').addEventListener('click',()=>{map.setView(chengdu,14);findStores();});
+$('reset').addEventListener('click',()=>setSearchCenter(chengdu,14));
+$('amap-mode').addEventListener('click',()=>{if(!usingAmap)showMap(true);});
+$('ledger-map-mode').addEventListener('click',()=>{if(usingAmap)showMap(false);});
+$('amap-filters').addEventListener('click',e=>{
+  const b=e.target.closest('[data-amap]');if(!b||b.dataset.amap===amapKeyword)return;
+  amapKeyword=b.dataset.amap;
+  $('amap-filters').querySelectorAll('[data-amap]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+  updateAmap();
+});
 $('locate').addEventListener('click',()=>{
-  if(!navigator.geolocation){message('shops-status','无法使用定位。请拖动地图后选择搜索。');return;}
-  const l=$('locate');l.disabled=true;message('shops-status','正在读取位置…');
+  if(!navigator.geolocation){message('map-note','浏览器无法使用定位。可切换账本地图，手动搜索其他区域。');return;}
+  const l=$('locate');l.disabled=true;message('map-note','正在读取位置…');
   navigator.geolocation.getCurrentPosition(p=>{
-    l.disabled=false;map.setView([p.coords.latitude,p.coords.longitude],15);findStores();
-  },()=>{l.disabled=false;message('shops-status','未获取定位。请授权定位或拖动地图搜索。');},{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
+    l.disabled=false;setSearchCenter([p.coords.latitude,p.coords.longitude],15);
+    if(!usingAmap)message('map-note','已定位。下方显示所选区域的账本商家。');
+  },()=>{l.disabled=false;message('map-note','未获取定位。可授权定位，或切换账本地图手动搜索。');},{enableHighAccuracy:false,timeout:8000,maximumAge:60000});
 });
 $('filters').addEventListener('click',e=>{
   const b=e.target.closest('[data-kind]');if(!b)return;
@@ -306,5 +370,5 @@ if (window.parent !== window) {
 }
 $('add-store').hidden = true;
 message('shops-status',online.length?'正在显示成都天府广场附近的地图快照（2026-11-30）。可点“搜索地图中心”刷新。':'点“搜索地图中心”查询成都天府广场附近的门店。');
-renderShops();renderPlan();
+showMap(true);renderShops();renderPlan();
 })();

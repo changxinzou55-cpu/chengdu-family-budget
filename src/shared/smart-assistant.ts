@@ -35,7 +35,7 @@ const KEYWORD_RULES: readonly KeywordRule[] = [
   { category: "insurance", keywords: ["商业保险", "车险", "重疾险", "医疗险", "寿险", "保费"] },
   { category: "entertainment", keywords: ["电影票", "看电影", "电影院", "游戏充值", "演唱会", "桌游", "视频会员", "健身房"] },
   { category: "travel", keywords: ["旅游", "旅行团", "酒店", "民宿", "景区门票", "度假"] },
-  { category: "gifts", keywords: ["礼金", "发红包", "生日红包", "过年红包", "份子钱", "礼物", "伴手礼", "随礼"] },
+  { category: "gifts", keywords: ["礼金", "发红包", "生日红包", "过年红包", "婚礼红包", "结婚红包", "婚宴红包", "份子钱", "礼物", "伴手礼", "随礼"] },
   {
     category: "groceries",
     keywords: [

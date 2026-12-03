@@ -46,6 +46,7 @@ test("quick entry distinguishes utility bills and grocery discounts from goods a
   assert.equal(parseNaturalExpense("用红包买鸡蛋 18").category, "groceries");
   assert.equal(parseNaturalExpense("买空调 2600").category, "electronics");
   assert.equal(parseNaturalExpense("给侄女发红包 200").category, "gifts");
+  assert.equal(parseNaturalExpense("婚礼红包 500").category, "gifts");
 });
 
 test("specific items take precedence over mixed-product supermarket names", () => {

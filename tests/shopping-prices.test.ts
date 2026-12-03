@@ -98,6 +98,15 @@ test("earbuds without the included case do not receive the standard bundle price
   assert.equal(lookupShoppingPrices("AirPods Pro 3").kind, "model");
 });
 
+test("rejected earbuds do not block quotes for a replacement", () => {
+  const phone = lookupShoppingPrices("不要 AirPods Pro 3 单耳，改买 iPhone 17 512GB");
+  assert.equal(phone.kind, "model");
+  if (phone.kind === "model") assert.deepEqual(phone.prices.map(({ cents }) => cents), [879900]);
+  const bundle = lookupShoppingPrices("不要 AirPods Pro 3 单耳，改买 AirPods Pro 3 标准版");
+  assert.equal(bundle.kind, "model");
+  if (bundle.kind === "model") assert.deepEqual(bundle.prices.map(({ cents }) => cents), [189900]);
+});
+
 test("rejecting a named configuration still allows the compatible version if no different purchase is requested", () => {
   const robot = lookupShoppingPrices("不要米家扫拖机器人5 Pro 自动排水版，要水箱版");
   assert.equal(robot.kind, "model");

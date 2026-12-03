@@ -79,3 +79,10 @@ test("a rejected product is not quoted in place of the one the shopper wants", (
   assert.equal(replacement.kind, "model");
   if (replacement.kind === "model") assert.deepEqual(replacement.prices.map(({ cents }) => cents), [529900]);
 });
+
+test("earbuds without the included case do not receive the standard bundle price", () => {
+  for (const prompt of ["AirPods Pro 3 不含充电盒多少钱", "AirPods Pro 3，不要充电盒", "AirPods Pro 3 单耳"]) {
+    assert.equal(lookupShoppingPrices(prompt).kind, "missing", prompt);
+  }
+  assert.equal(lookupShoppingPrices("AirPods Pro 3").kind, "model");
+});

@@ -84,9 +84,11 @@ export type ShoppingPriceResult =
   | { kind: "model" | "category"; label: string; prices: ShoppingPrice[] }
   | { kind: "missing" };
 
-const unsupportedSpec = /二手|翻新|官换|(?:保护|手机|耳机)壳|保护套|钢化膜|充电[器线盒]|(?:手机)?支架|滤芯|配件|耗材|上下水|自动[上下排]水|[上下排]水版|带扶手/;
+// Only skip exclusions that are compatible with a catalog listing. A missing charging case is a different bundle.
+const extras = /(?:保护|手机|耳机)壳|保护套|钢化膜|充电[器线]|(?:手机)?支架|滤芯|配件|耗材|上下水|自动[上下排]水|[上下排]水版|带扶手/;
+const unsupportedSpec = new RegExp(extras.source + "|二手|翻新|官换|充电盒|单耳|耳机裸机");
 const excludedSpec = new RegExp(
-  "(?:不想要|不需要|不考虑|不要|不带|不用|不含|不买|不选|排除)\\s*(?:带|买|选)?\\s*(?:" + unsupportedSpec.source + "|扶手)(?:版|款)?",
+  "(?:不想要|不需要|不考虑|不要|不带|不用|不含|不买|不选|排除)\\s*(?:带|买|选)?\\s*(?:" + extras.source + "|扶手)(?:版|款)?",
   "g",
 );
 

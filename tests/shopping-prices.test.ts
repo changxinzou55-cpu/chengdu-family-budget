@@ -61,3 +61,13 @@ test("an accessory or excluded version never receives the price of the stocked p
   assert.equal(armless.kind, "model");
   if (armless.kind === "model") assert.deepEqual(armless.prices.map(({ cents }) => cents), [39900]);
 });
+
+test("explicitly unwanted extras do not prevent matched prices", () => {
+  const phone = lookupShoppingPrices("iPhone 17 512GB，不要手机支架");
+  assert.equal(phone.kind, "model");
+  if (phone.kind === "model") assert.deepEqual(phone.prices.map(({ cents }) => cents), [879900]);
+  const robot = lookupShoppingPrices("米家扫拖机器人5 Pro 不要自动排水版");
+  assert.equal(robot.kind, "model");
+  if (robot.kind === "model") assert.deepEqual(robot.prices.map(({ cents }) => cents), [305900]);
+  assert.equal(lookupShoppingPrices("iPhone 17 不要支架，要充电器").kind, "missing");
+});

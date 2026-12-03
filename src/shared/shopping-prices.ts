@@ -84,15 +84,15 @@ export type ShoppingPriceResult =
   | { kind: "model" | "category"; label: string; prices: ShoppingPrice[] }
   | { kind: "missing" };
 
+const unsupportedSpec = /二手|翻新|官换|(?:保护|手机|耳机)壳|保护套|钢化膜|充电[器线盒]|(?:手机)?支架|滤芯|配件|耗材|上下水|自动[上下排]水|[上下排]水版|带扶手/;
+const excludedSpec = new RegExp(
+  "(?:不想要|不需要|不考虑|不要|不带|不用|不含|不买|不选|排除)\\s*(?:带|买|选)?\\s*(?:" + unsupportedSpec.source + "|扶手)(?:版|款)?",
+  "g",
+);
+
 export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
-  const input = prompt.normalize("NFKC").trim().toLowerCase();
-  const requested = input.replace(/(?:不带|不要|不需要)\s*扶手/g, " ");
-  const unsupportedCondition = /二手|翻新|官换/;
-  const unsupportedItem = /(?:保护|手机|耳机)壳|保护套|钢化膜|充电[器线盒]|支架|滤芯|配件|耗材/;
-  const unsupportedOption = /上下水|自动[上下排]水|[上下排]水版|带扶手/;
-  if (!input || unsupportedCondition.test(requested) || unsupportedItem.test(requested) || unsupportedOption.test(requested)) {
-    return { kind: "missing" };
-  }
+  const input = prompt.normalize("NFKC").toLowerCase().replace(excludedSpec, " ").trim();
+  if (!input || unsupportedSpec.test(input)) return { kind: "missing" };
   const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
   const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
   const variantAfterStorage = /^\s*(?:pro(?:\s*max)?|max|plus|ultra|mini|air|lite|se|e)(?![a-z0-9])/;

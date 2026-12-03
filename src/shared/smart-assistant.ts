@@ -26,6 +26,8 @@ const GROCERY_MERCHANTS = [
   "朴朴", "美团买菜", "叮咚买菜", "小象超市", "大润发", "伊藤洋华堂", "伊藤", "麦德龙", "菜市", "超市",
 ] as const;
 
+const GROCERY_OR_DINING_ITEMS = new Set(["包子", "馒头", "面包", "蛋糕", "甜品", "咖啡"]);
+
 const KEYWORD_RULES: readonly KeywordRule[] = [
   { category: "housing", keywords: ["房租", "房贷", "租金", "住房贷款", "租房押金"] },
   { category: "clothing", keywords: ["服装", "衣服", "羽绒服", "运动鞋", "裤子", "外套", "童装", "鞋包"] },
@@ -112,10 +114,13 @@ export function classifyExpenseText(text: string): {
 
   // Supermarkets sell many kinds of goods; use the store only when no category term matches.
   const groceryMerchants = GROCERY_MERCHANTS.filter((name) => normalized.includes(name));
-  const categoryText = groceryMerchants.reduce((text, name) => text.replaceAll(name, " "), normalized);
+  const categoryText = groceryMerchants
+    .reduce((text, name) => text.replaceAll(name, " "), normalized)
+    .replace(/交通(?=路|街|巷|大道)/g, " ");
   let best: { category: Category; keyword: string; score: number } | null = null;
   for (const rule of KEYWORD_RULES) {
     for (const keyword of rule.keywords) {
+      if (groceryMerchants.length && rule.category === "dining" && GROCERY_OR_DINING_ITEMS.has(keyword)) continue;
       if (categoryText.includes(keyword.toLowerCase())) {
         const score = keyword.length;
         if (!best || score > best.score) {
@@ -188,7 +193,8 @@ export function inferReceiptDetails(text: string): {
 } {
   const merchant = extractReceiptMerchant(text);
   const date = extractReceiptDate(text);
-  const classification = classifyExpenseText(`${merchant ?? ""} ${text}`);
+  const purchaseLines = text.split(/\r?\n/).filter((line) => !/^\s*(?:(?:门店|店铺|商家|营业|联系)?地址|address\b)/i.test(line));
+  const classification = classifyExpenseText([merchant ?? "", ...purchaseLines].join("\n"));
   return {
     category: classification.category,
     categoryMatched: classification.matchedKeyword,

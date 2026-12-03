@@ -55,6 +55,14 @@ test("specific items take precedence over mixed-product supermarket names", () =
   assert.equal(classifyExpenseText("红旗连锁高新店").category, "groceries");
 });
 
+test("supermarket bread stays groceries and receipt addresses do not describe the purchase", () => {
+  assert.equal(parseNaturalExpense("在沃尔玛买面包 18元").category, "groceries");
+  assert.equal(parseNaturalExpense("瑞幸买面包 18元").category, "dining");
+  assert.equal(inferReceiptDetails("沃尔玛\r\n门店地址：交通路 8 号\r\n实付 18.00").category, "groceries");
+  assert.equal(inferReceiptDetails("红旗连锁\n成都市交通路 8 号\n地址：航空港高铁站\n实付 18.00").category, "groceries");
+  assert.equal(parseNaturalExpense("交通 18元").category, "transport");
+});
+
 test("parseNaturalExpense extracts amount, date, merchant, and category from Chinese sentences", () => {
   const r1 = parseNaturalExpense("在红旗连锁买菜花了68.5元", "2026-12-01");
   assert.equal(r1.amountCents, 6850);

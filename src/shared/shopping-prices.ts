@@ -105,11 +105,13 @@ export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
     return prices.length ? { kind: "model", label: matches.length === 1 ? matches[0].name : "匹配到多个商品", prices } : { kind: "missing" };
   }
   const shortName = compact(input
-    .replace(/^(?:我)?(?:最近|现在)?(?:(?:想要?|准备|打算|计划)(?:买|选|换|入手)?|买|换|入手)?(?:一?[个台部副把双款只])?\s*/, "")
+    .replace(/^(?:我)?(?:最近|现在)?(?:(?:想要?|准备|打算|计划)(?:买|选|换|入手)?|买|换|入手)?\s*/, "")
     .replace(/[,，。！？?!]*$/, "")
     .replace(/[,，\s]*(?:大概|大约)?(?:要)?(?:多少钱|什么价|什么价格|预算多少|贵不贵)$/, "")
     .trim());
-  const category = categories.find(({ aliases }) => aliases.includes(shortName));
+  const withoutClassifier = shortName.replace(/^一?[个台部副把双款只盏]/, "");
+  const category = categories.find(({ aliases }) => aliases.includes(shortName))
+    ?? categories.find(({ aliases }) => aliases.includes(withoutClassifier));
   if (!category) return { kind: "missing" };
   const prices = products.filter((product) => product.category === category.id)
     .slice(0, 3).flatMap((product) => priceOptions(product, undefined, true));

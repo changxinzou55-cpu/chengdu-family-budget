@@ -36,6 +36,8 @@ test("category prompts give labeled examples and preserve cent precision", () =>
   const lamp = lookupShoppingPrices("宜家 TERTIAL 台灯");
   assert.equal(lamp.kind, "model");
   if (lamp.kind === "model") assert.equal(lamp.prices[0].cents, 8999);
+  assert.equal(lookupShoppingPrices("我想买台灯").kind, "category");
+  assert.equal(lookupShoppingPrices("我想买一盏台灯").kind, "category");
 });
 
 test("unverified models, incompatible configurations and secondhand items don't display a price", () => {

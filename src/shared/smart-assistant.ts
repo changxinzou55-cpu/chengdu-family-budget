@@ -120,6 +120,7 @@ export function classifyExpenseText(text: string): {
   const groceryMerchants = GROCERY_MERCHANTS.filter((name) => normalized.includes(name));
   const categoryText = groceryMerchants
     .reduce((text, name) => text.replaceAll(name, " "), normalized)
+    .replace(/宠物(?=\s*(?:友好\s*的?\s*)?咖啡[馆店])/g, " ")
     .replace(/交通(?=路|街|巷|大道)/g, " ");
   let best: { category: Category; keyword: string; score: number } | null = null;
   for (const rule of KEYWORD_RULES) {

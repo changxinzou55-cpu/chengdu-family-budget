@@ -56,6 +56,11 @@ test("specific items take precedence over mixed-product supermarket names", () =
   assert.equal(classifyExpenseText("红旗连锁高新店").category, "groceries");
 });
 
+test("quick entry treats pet-friendly cafés as venues while keeping actual pet purchases", () => {
+  assert.equal(parseNaturalExpense("在宠物友好咖啡馆买拿铁 32元").category, "dining");
+  assert.equal(parseNaturalExpense("在宠物咖啡馆买猫粮 32元").category, "pets");
+});
+
 test("supermarket bread stays groceries and receipt addresses do not describe the purchase", () => {
   assert.equal(parseNaturalExpense("在沃尔玛买面包 18元").category, "groceries");
   assert.equal(parseNaturalExpense("瑞幸买面包 18元").category, "dining");

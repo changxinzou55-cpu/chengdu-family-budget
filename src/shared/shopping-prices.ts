@@ -95,7 +95,9 @@ export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   }
   const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
   const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
-  const modelInput = compact(input.replace(storagePattern, " "));
+  // Keep capacity and nearby CNY amounts from joining onto the model number.
+  const modelInput = compact(input.replace(storagePattern, "/")
+    .replace(/(?:[¥￥]|rmb)\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|块钱?)/g, "/"));
   const matches = products.filter(({ aliases }) => aliases.some((alias) => matchesAlias(modelInput, alias)));
   if (matches.length) {
     if (storage.length > 1) return { kind: "missing" };

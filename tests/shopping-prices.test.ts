@@ -23,6 +23,12 @@ test("similar model names don't leak base model prices into Pro and 17e results"
   if (budget.kind === "model") assert.deepEqual(budget.prices.map(({ cents }) => cents), [529900, 729900]);
 });
 
+test("a price mentioned in the prompt doesn't interfere with model matching", () => {
+  const result = lookupShoppingPrices("iPhone 17 512GB 8999元");
+  assert.equal(result.kind, "model");
+  if (result.kind === "model") assert.deepEqual(result.prices.map(({ cents }) => cents), [879900]);
+});
+
 test("category prompts give labeled examples and preserve cent precision", () => {
   const chairs = lookupShoppingPrices("我想买个办公椅，大概多少钱？");
   assert.equal(chairs.kind, "category");

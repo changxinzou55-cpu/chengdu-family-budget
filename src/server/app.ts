@@ -5,6 +5,7 @@ import {
   CATEGORIES,
   CATEGORY_LABELS,
   DEFAULT_ALLOCATIONS,
+  createEmptyCategoryTotals,
   DEFAULT_BASKET,
   isValidDate,
   moneyToCents,
@@ -111,13 +112,14 @@ function parseBasket(value: unknown): BasketItem[] {
 }
 
 function publicHousehold(row: HouseholdRow): Household {
+  const savedAllocations = JSON.parse(row.allocations_json) as Partial<Record<Category, number>>;
   return {
     id: row.id,
     name: row.name,
     memberNames: JSON.parse(row.member_names_json) as string[],
     householdSize: row.household_size,
     defaultMonthlyBudgetCents: row.default_monthly_budget_cents,
-    allocations: JSON.parse(row.allocations_json) as Record<Category, number>,
+    allocations: { ...createEmptyCategoryTotals(), ...savedAllocations },
     basket: JSON.parse(row.basket_json) as BasketItem[],
   };
 }
@@ -377,7 +379,7 @@ export function createApp(database: Database.Database) {
       const expenses = database.prepare(`SELECT * FROM expenses WHERE household_id = ? AND spent_on >= ? AND spent_on < ?
         ORDER BY spent_on DESC, created_at DESC`).all(household.id, start, end) as Record<string, unknown>[];
       const totalCents = expenses.reduce((sum, row) => sum + (row.amount_cents as number), 0);
-      const categoryTotals = Object.fromEntries(CATEGORIES.map(({ id }) => [id, 0])) as Record<Category, number>;
+      const categoryTotals = createEmptyCategoryTotals();
       const memberTotals = new Map<string, number>();
       for (const row of expenses) {
         const category = row.category as Category;

@@ -3,6 +3,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { createWorker } from "tesseract.js";
 import {
   CATEGORIES,
+  CATEGORY_ICONS,
   CATEGORY_LABELS,
   DEFAULT_ALLOCATIONS,
   DEFAULT_BASKET,
@@ -29,8 +30,9 @@ import {
   parseNaturalExpense,
   suggestSmartAllocations,
 } from "../shared/smart-assistant";
+import { ShoppingPlan } from "./ShoppingPlan";
 
-type Page = "overview" | "expenses" | "scan" | "budget" | "family";
+type Page = "overview" | "expenses" | "scan" | "budget" | "savings" | "family";
 type Notice = { kind: "success" | "error" | "info"; text: string };
 type ExpenseDraft = {
   amount: string;
@@ -47,6 +49,7 @@ const navItems: Array<{ id: Page; label: string; icon: string }> = [
   { id: "expenses", label: "支出明细", icon: "list" },
   { id: "scan", label: "票据识别", icon: "scan" },
   { id: "budget", label: "预算参考", icon: "chart" },
+  { id: "savings", label: "攒钱计划", icon: "target" },
   { id: "family", label: "家庭设置", icon: "people" },
 ];
 
@@ -84,6 +87,7 @@ function Icon({ name, size = 20 }: { name: string; size?: number }) {
     list: <><path d="M8 6h13M8 12h13M8 18h13" /><path d="M3 6h.01M3 12h.01M3 18h.01" /></>,
     scan: <><path d="M4 7V5a1 1 0 0 1 1-1h2M17 4h2a1 1 0 0 1 1 1v2M20 17v2a1 1 0 0 1-1 1h-2M7 20H5a1 1 0 0 1-1-1v-2" /><path d="M4 12h16" /></>,
     chart: <><path d="M4 19V5M4 19h17" /><path d="m7 15 4-4 3 2 5-7" /></>,
+    target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
     people: <><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0M16 5a3 3 0 0 1 0 6M17 14a5 5 0 0 1 4 5" /></>,
     plus: <><path d="M12 5v14M5 12h14" /></>,
     arrow: <><path d="M5 12h14M13 6l6 6-6 6" /></>,
@@ -183,6 +187,11 @@ function App() {
   const [expenseDraft, setExpenseDraft] = useState<ExpenseDraft | null>(null);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [codeDialog, setCodeDialog] = useState("");
+
+  const loadSavingsReference = useCallback(async (referenceMonth: string, signal: AbortSignal) => {
+    const { dashboard } = await api<{ dashboard: Dashboard }>(`/api/dashboard?month=${encodeURIComponent(referenceMonth)}`, code, { signal });
+    return dashboard;
+  }, [code]);
 
   const load = useCallback(async () => {
     if (!code) return;
@@ -297,6 +306,7 @@ function App() {
             if (expenseMonth !== month) setNotice({ kind: "success", text: `已记入 ${expenseMonth} 月；当前仍显示 ${month} 月。` });
           }} onManual={() => setExpenseDraft(blankDraft(household))} />}
           {page === "budget" && <BudgetPage month={month} household={household} dashboard={dashboard} expenses={expenses} onSaveBudget={async (amount) => { await api(`/api/budgets/${month}`, code, { method: "PUT", body: JSON.stringify({ amount }) }); setNotice({ kind: "success", text: `${month} 月预算已更新` }); await reload(); }} onSaveHousehold={updateHousehold} />}
+          {page === "savings" && <ShoppingPlan key={household.id} loadReference={loadSavingsReference} />}
           {page === "family" && <FamilyPage household={household} onSave={updateHousehold} onRevealCode={() => setCodeDialog("reveal")} onRotateCode={async () => {
             const result = await api<{ accessCode: string }>("/api/household/rotate-code", code, { method: "POST" });
             localStorage.setItem("rongcheng-family-code", result.accessCode);
@@ -564,20 +574,28 @@ function OverviewPage({ month, household, dashboard, expenses, onPage, onAdd, on
     </section>
     <div className="section-row"><div><p className="eyebrow">SPENDING SNAPSHOT</p><h2>支出分布</h2></div><button className="text-button" onClick={() => onPage("expenses")}>全部明细 <Icon name="arrow" size={15} /></button></div>
     <section className="overview-lower">
-      <article className="panel category-panel"><div className="panel-heading"><div><h3>按分类</h3><span>本月各类支出情况</span></div><span className="panel-count">{dashboard?.expenseCount ?? 0} 笔</span></div>{dashboard?.expenseCount ? <div className="category-list">{CATEGORIES.map(({ id, label }, idx) => {
+      <article className="panel category-panel"><div className="panel-heading"><div><h3>按分类</h3><span>显示本月有记录的分类</span></div><span className="panel-count">{dashboard?.expenseCount ?? 0} 笔</span></div>{dashboard?.expenseCount ? <div className="category-list">{CATEGORIES.filter(({ id }) => (totals?.[id] ?? 0) > 0).map(({ id, label }, idx) => {
         const amount = totals?.[id] ?? 0;
-        return <div className="category-row" key={id} style={{ animationDelay: `${idx * 45}ms` }}><div className={`category-icon category-${id}`}>{categoryIcon(id)}</div><div className="category-info"><div className="category-meta"><span>{label}</span><strong>{formatMoney(amount)}</strong></div><div className="category-track"><span style={{ width: `${Math.max(0, amount / maxCategory * 100)}%` }} /></div></div></div>;
+        return <div className="category-row" key={id} style={{ animationDelay: `${Math.min(idx, 6) * 45}ms` }}><div className={`category-icon category-${id}`}>{categoryIcon(id)}</div><div className="category-info"><div className="category-meta"><span>{label}</span><strong>{formatMoney(amount)}</strong></div><div className="category-track"><span style={{ width: `${Math.max(0, amount / maxCategory * 100)}%` }} /></div></div></div>;
       })}</div> : <div className="panel-empty"><span className="panel-empty-icon"><Icon name="chart" /></span><p>记下一笔后，这里会显示支出分类。</p></div>}</article>
       <article className="panel recent-panel"><div className="panel-heading"><div><h3>最近记录</h3><span>家庭最近的日常支出</span></div><button className="small-link" onClick={() => onPage("expenses")}>查看全部 <Icon name="arrow" size={14} /></button></div>{expenses.length ? <div className="recent-list">{expenses.slice(0, 5).map((expense) => <ExpenseRow key={expense.id} expense={expense} compact onEdit={onEdit} />)}</div> : <div className="panel-empty"><span className="panel-empty-icon"><Icon name="list" /></span><p>账本还是空的，添加第一笔日常支出吧。</p><button className="text-button" onClick={onAdd}>添加支出 <Icon name="arrow" size={15} /></button></div>}</article>
     </section>
     <div className="member-strip"><div className="member-strip-heading"><div><p className="eyebrow">SHARED AT HOME</p><h3>家庭成员</h3></div><span>共同记录，共同了解</span></div><div className="member-total-list">{household.memberNames.map((name, index) => <div className="member-total" key={name} style={{ animationDelay: `${index * 60}ms` }}><span className={`avatar avatar-${index % 4}`}>{name.slice(0, 1)}</span><div><span>{name}</span><strong>{formatMoney(dashboard?.memberTotals[name] ?? 0)}</strong></div></div>)}</div></div>
     <div className="overview-bottom-cta"><div><span className="cta-icon"><Icon name="camera" size={18} /></span><div><strong>手里有小票？</strong><span>在设备本地识别，核对后再记入账本。</span></div></div><button className="button button-secondary" onClick={() => onPage("scan")}>开始识别 <Icon name="arrow" size={15} /></button></div>
+    <div className="overview-bottom-cta"><div><span className="cta-icon"><Icon name="target" size={18} /></span><div><strong>最近想买点什么？</strong><span>按你的收入和开销，算算多久能攒够。</span></div></div><button className="button button-secondary" onClick={() => onPage("savings")}>规划一下 <Icon name="arrow" size={15} /></button></div>
   </>;
 }
 
 function categoryIcon(category: Category) {
-  const glyphs: Record<Category, string> = { groceries: "菜", dining: "食", transport: "行", household: "家", utilities: "用", medical: "健", other: "余" };
-  return glyphs[category];
+  return CATEGORY_ICONS[category];
+}
+
+const categoryGroups = [...new Set(CATEGORIES.map(({ group }) => group))];
+
+function CategoryOptions() {
+  return categoryGroups.map((group) => <optgroup key={group} label={group}>{CATEGORIES
+    .filter((category) => category.group === group)
+    .map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</optgroup>);
 }
 
 function ExpensesPage({ month, expenses, household, onAdd, onEdit, onDelete }: {
@@ -595,7 +613,7 @@ function ExpensesPage({ month, expenses, household, onAdd, onEdit, onDelete }: {
   }, [filtered]);
   return <>
     <PageTitle eyebrow="LEDGER · EXPENSES" title="每一笔，都有迹可循。" note={`${month.replace("-", "年")}月 · ${expenses.length} 笔支出 · 共 ${formatMoney(total)}`} right={<button className="button button-primary" onClick={onAdd}><Icon name="plus" size={17} />记一笔</button>} />
-    <section className="panel expenses-panel"><div className="expense-filter-bar"><div className="filter-group"><label>分类<select value={filter} onChange={(event) => setFilter(event.target.value as "all" | Category)}><option value="all">全部分类</option>{CATEGORIES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label><label>成员<select value={memberFilter} onChange={(event) => setMemberFilter(event.target.value)}><option value="all">所有成员</option>{household.memberNames.map((name) => <option key={name}>{name}</option>)}</select></label></div><div className="expense-summary-mini"><span>筛选结果</span><strong>{formatMoney(filtered.reduce((sum, expense) => sum + expense.amountCents, 0))}</strong></div></div>
+    <section className="panel expenses-panel"><div className="expense-filter-bar"><div className="filter-group"><label>分类<select value={filter} onChange={(event) => setFilter(event.target.value as "all" | Category)}><option value="all">全部分类</option><CategoryOptions /></select></label><label>成员<select value={memberFilter} onChange={(event) => setMemberFilter(event.target.value)}><option value="all">所有成员</option>{household.memberNames.map((name) => <option key={name}>{name}</option>)}</select></label></div><div className="expense-summary-mini"><span>筛选结果</span><strong>{formatMoney(filtered.reduce((sum, expense) => sum + expense.amountCents, 0))}</strong></div></div>
       {byDate.length ? <div className="dated-expenses">{byDate.map(([date, list], groupIdx) => <div className="date-group" key={date} style={{ animationDelay: `${Math.min(groupIdx, 6) * 55}ms` }}><div className="date-group-heading"><span>{formatDateLong(date)}</span><span>{formatMoney(list.reduce((sum, item) => sum + item.amountCents, 0))}</span></div>{list.map((expense) => <ExpenseRow key={expense.id} expense={expense} onEdit={onEdit} onDelete={onDelete} />)}</div>)}</div> : <div className="large-empty"><span className="empty-circle-icon"><Icon name="list" size={24} /></span><h3>{expenses.length ? "没有符合筛选条件的支出" : "这个月还没有支出"}</h3><p>{expenses.length ? "换个分类或成员看看。" : "先记下第一笔，之后的家庭开销会按时间整理在这里。"}</p>{!expenses.length && <button className="button button-primary" onClick={onAdd}><Icon name="plus" size={16} />添加支出</button>}</div>}
     </section>
     <p className="footnote-line"><Icon name="lock" size={14} />记录仅属于当前家庭；需要留存副本，可在家庭设置中导出 CSV。</p>
@@ -635,7 +653,7 @@ function ExpenseModal({ household, expense, draft, onClose, onSave }: {
   };
   return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="dialog expense-dialog" role="dialog" aria-modal="true" aria-labelledby="expense-dialog-title">
     <button className="dialog-close icon-button" onClick={onClose} aria-label="关闭"><Icon name="close" /></button><p className="eyebrow">家庭账本 · 支出</p><h2 id="expense-dialog-title">{expense ? "编辑支出" : "记下一笔"}</h2><p className="dialog-subtitle">金额和分类先记清楚，其他信息可以稍后补充。</p>
-    <form onSubmit={submit} className="expense-form"><label>金额（元）<div className="input-prefix amount-input"><span>¥</span><input autoFocus type="number" min="0.01" max="1000000" step="0.01" placeholder="0.00" value={form.amount} onChange={(event) => set("amount", event.target.value)} required /></div></label><div className="form-grid"><label>支出分类<select value={form.category} onChange={(event) => set("category", event.target.value)}>{CATEGORIES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label><label>家庭成员<select value={form.memberName} onChange={(event) => set("memberName", event.target.value)}>{household.memberNames.map((name) => <option key={name}>{name}</option>)}</select></label></div><div className="form-grid"><label>日期<input type="date" value={form.date} onChange={(event) => set("date", event.target.value)} required /></label><label>商家（选填）<input maxLength={120} value={form.merchant} onChange={(event) => set("merchant", event.target.value)} placeholder="如：附近菜市场" /></label></div><label>备注（选填）<input maxLength={240} value={form.note} onChange={(event) => set("note", event.target.value)} placeholder="补充说明" /></label>{suggestion && <button type="button" className="smart-suggest-pill" onClick={() => set("category", suggestion.category)}><Icon name="spark" size={14} />检测到「{suggestion.matchedKeyword}」，推荐改为「{CATEGORY_LABELS[suggestion.category]}」· 点击应用</button>}{form.receiptFingerprint && <p className="receipt-linked"><Icon name="check" size={14} />此记录关联一张已确认的小票</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" onClick={onClose}>取消</button><button className="button button-primary" disabled={saving}>{saving ? "保存中…" : expense ? "保存修改" : "确认记账"}</button></div></form>
+    <form onSubmit={submit} className="expense-form"><label>金额（元）<div className="input-prefix amount-input"><span>¥</span><input autoFocus type="number" min="0.01" max="1000000" step="0.01" placeholder="0.00" value={form.amount} onChange={(event) => set("amount", event.target.value)} required /></div></label><div className="form-grid"><label>支出分类<select value={form.category} onChange={(event) => set("category", event.target.value)}><CategoryOptions /></select></label><label>家庭成员<select value={form.memberName} onChange={(event) => set("memberName", event.target.value)}>{household.memberNames.map((name) => <option key={name}>{name}</option>)}</select></label></div><div className="form-grid"><label>日期<input type="date" value={form.date} onChange={(event) => set("date", event.target.value)} required /></label><label>商家（选填）<input maxLength={120} value={form.merchant} onChange={(event) => set("merchant", event.target.value)} placeholder="如：附近菜市场" /></label></div><label>备注（选填）<input maxLength={240} value={form.note} onChange={(event) => set("note", event.target.value)} placeholder="补充说明" /></label>{suggestion && <button type="button" className="smart-suggest-pill" onClick={() => set("category", suggestion.category)}><Icon name="spark" size={14} />检测到「{suggestion.matchedKeyword}」，推荐改为「{CATEGORY_LABELS[suggestion.category]}」· 点击应用</button>}{form.receiptFingerprint && <p className="receipt-linked"><Icon name="check" size={14} />此记录关联一张已确认的小票</p>}{error && <p className="form-error" role="alert">{error}</p>}<div className="dialog-actions"><button type="button" className="button button-secondary" onClick={onClose}>取消</button><button className="button button-primary" disabled={saving}>{saving ? "保存中…" : expense ? "保存修改" : "确认记账"}</button></div></form>
   </section></div>;
 }
 
@@ -824,7 +842,7 @@ function ScanPage({ household, month, onSave, onManual }: {
       {file && status !== "working" && <div className="scan-review">
         <label>候选金额（元）<div className="input-prefix amount-input"><span>¥</span><input type="number" min="0.01" max="1000000" step="0.01" placeholder="需人工核对" value={amount} onChange={(event) => setAmount(event.target.value)} /></div></label>
         <div className="review-fields">
-          <label>分类<select value={category} onChange={(event) => setCategory(event.target.value as Category)}>{CATEGORIES.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</select></label>
+          <label>分类<select value={category} onChange={(event) => setCategory(event.target.value as Category)}><CategoryOptions /></select></label>
           <label>成员<select value={memberName} onChange={(event) => setMemberName(event.target.value)}>{household.memberNames.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
           <label>支出日期<input type="date" required value={date} onChange={(event) => setDate(event.target.value)} /></label>
           <label>商家（可选）<input value={merchant} onChange={(event) => setMerchant(event.target.value)} maxLength={80} /></label>

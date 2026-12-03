@@ -3,6 +3,7 @@ import {
   CATEGORY_LABELS,
   allocateBudget,
   chinaDate,
+  createEmptyCategoryTotals,
   estimateBasket,
   formatMoney,
   getMonthDayCount,
@@ -21,6 +22,16 @@ type KeywordRule = {
 };
 
 const KEYWORD_RULES: readonly KeywordRule[] = [
+  { category: "housing", keywords: ["房租", "房贷", "租金", "住房贷款", "租房押金"] },
+  { category: "clothing", keywords: ["服装", "衣服", "羽绒服", "运动鞋", "裤子", "外套", "童装", "鞋包"] },
+  { category: "electronics", keywords: ["手机壳", "笔记本电脑", "平板电脑", "电脑", "耳机", "显示器", "数码", "电饭煲", "洗衣机", "冰箱", "空调", "iPhone"] },
+  { category: "education", keywords: ["学费", "培训费", "补习班", "兴趣班", "教辅", "教材", "课本", "文具", "书店", "网课"] },
+  { category: "childcare", keywords: ["母婴", "尿不湿", "纸尿裤", "奶粉", "婴儿车", "托育"] },
+  { category: "pets", keywords: ["宠物", "猫粮", "狗粮", "猫砂", "宠物医院"] },
+  { category: "insurance", keywords: ["商业保险", "车险", "重疾险", "医疗险", "寿险", "保费"] },
+  { category: "entertainment", keywords: ["电影票", "看电影", "电影院", "游戏充值", "演唱会", "桌游", "视频会员", "健身房"] },
+  { category: "travel", keywords: ["旅游", "旅行团", "酒店", "民宿", "景区门票", "度假"] },
+  { category: "gifts", keywords: ["礼金", "红包", "份子钱", "礼物", "伴手礼", "随礼"] },
   {
     category: "groceries",
     keywords: [
@@ -69,10 +80,10 @@ const KEYWORD_RULES: readonly KeywordRule[] = [
   {
     category: "household",
     keywords: [
-      "名创优品", "宜家", "屈臣氏", "无印良品", "MUJI", "迪卡侬", "京东", "淘宝", "拼多多",
+      "名创优品", "宜家", "屈臣氏", "无印良品", "MUJI",
       "纸巾", "抽纸", "卷纸", "洗衣液", "洗洁精", "洗发水", "沐浴露", "牙膏", "日用",
-      "家居", "百货", "五金", "灯泡", "电池", "拖把", "垃圾袋", "母婴", "尿不湿", "奶粉",
-      "理发", "剪头发", "洗衣", "干洗", "宠物", "猫粮", "狗粮",
+      "家居", "百货", "五金", "灯泡", "电池", "拖把", "垃圾袋",
+      "理发", "剪头发", "洗衣", "干洗",
     ],
   },
 ];
@@ -258,19 +269,19 @@ export const BUDGET_PRESETS: readonly BudgetPreset[] = [
     id: "home-cook",
     label: "居家做饭型",
     summary: "常去菜市买菜做饭，外食偏少，适合成都三口之家日常过日子。",
-    allocations: { groceries: 48, dining: 10, transport: 10, household: 10, utilities: 10, medical: 7, other: 5 },
+    allocations: { ...createEmptyCategoryTotals(), groceries: 38, dining: 8, transport: 8, housing: 12, household: 9, utilities: 9, medical: 7, insurance: 3, other: 6 },
   },
   {
     id: "foodie",
     label: "外食社交型",
     summary: "常吃火锅串串、点外卖或周末聚餐，提高餐饮与交通占比。",
-    allocations: { groceries: 30, dining: 28, transport: 12, household: 10, utilities: 10, medical: 5, other: 5 },
+    allocations: { ...createEmptyCategoryTotals(), groceries: 24, dining: 22, transport: 10, housing: 12, household: 7, utilities: 8, medical: 5, entertainment: 6, travel: 3, other: 3 },
   },
   {
     id: "care-first",
     label: "顾老养娃型",
     summary: "兼顾食材营养、日用母婴与医疗健康预留，更注重稳健抗风险。",
-    allocations: { groceries: 42, dining: 12, transport: 8, household: 13, utilities: 10, medical: 10, other: 5 },
+    allocations: { ...createEmptyCategoryTotals(), groceries: 29, dining: 7, transport: 7, housing: 12, household: 8, utilities: 8, medical: 10, education: 6, childcare: 7, insurance: 4, other: 2 },
   },
 ];
 
@@ -282,7 +293,8 @@ export function suggestSmartAllocations(
   if (totalSpent <= 0) return { ...currentAllocations };
 
   // Blend 70% actual spending distribution with 30% current allocations for smooth, realistic recommendations
-  const rawWeights = CATEGORIES.map(({ id }, index) => {
+  const activeCategories = CATEGORIES.filter(({ id }) => categoryTotals[id] > 0 || currentAllocations[id] > 0);
+  const rawWeights = activeCategories.map(({ id }, index) => {
     const actualPct = ((categoryTotals[id] ?? 0) / totalSpent) * 100;
     const blended = actualPct * 0.7 + (currentAllocations[id] ?? 0) * 0.3;
     const floored = Math.max(3, Math.floor(blended));
@@ -311,7 +323,7 @@ export function suggestSmartAllocations(
     }
   }
 
-  return Object.fromEntries(rawWeights.map(({ id, value }) => [id, value])) as Record<Category, number>;
+  return { ...createEmptyCategoryTotals(), ...Object.fromEntries(rawWeights.map(({ id, value }) => [id, value])) };
 }
 
 export type InsightItem = {

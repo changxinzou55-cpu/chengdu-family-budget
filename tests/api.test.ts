@@ -109,6 +109,35 @@ test("requires household authentication and validates all expense fields", async
   assert.equal(invalidMonth.response.status, 400);
 });
 
+test("legacy household allocations are preserved and expanded categories can be saved and exported", async () => {
+  const env = await environment();
+  const { household, accessCode } = await createHousehold(env);
+  const legacy = { groceries: 45, dining: 15, transport: 10, household: 10, utilities: 10, medical: 5, other: 5 };
+  env.database.prepare("UPDATE households SET allocations_json = ? WHERE id = ?").run(JSON.stringify(legacy), household.id);
+
+  const loaded = await jsonRequest(env, "/api/household", auth(accessCode));
+  assert.equal(loaded.response.status, 200);
+  const { allocations, ...settings } = loaded.payload.household;
+  for (const [id, percentage] of Object.entries(legacy)) assert.equal(allocations[id], percentage);
+  assert.equal(allocations.pets, 0);
+  const updated = await jsonRequest(env, "/api/household", {
+    ...auth(accessCode, { ...settings, allocations: { ...allocations, groceries: 42, pets: 3 } }), method: "PUT",
+  });
+  assert.equal(updated.response.status, 200);
+  assert.equal(updated.payload.household.allocations.pets, 3);
+
+  const expense = await jsonRequest(env, "/api/expenses", {
+    ...auth(accessCode, validExpense({ amount: "80", category: "pets" })), method: "POST",
+  });
+  assert.equal(expense.response.status, 201);
+  const dashboard = await jsonRequest(env, "/api/dashboard?month=2024-02", auth(accessCode));
+  assert.equal(dashboard.payload.dashboard.categoryTotals.pets, 8000);
+  assert.equal(dashboard.payload.dashboard.totalCents, 8000);
+  const csv = await fetch(env.baseUrl + "/api/export.csv", auth(accessCode));
+  assert.equal(csv.status, 200);
+  assert.match(await csv.text(), /宠物开销/);
+});
+
 test("CRUD, duplicate receipt protection and dashboard totals stay household scoped", async () => {
   const env = await environment();
   const first = await createHousehold(env, { monthlyBudget: "1000" });

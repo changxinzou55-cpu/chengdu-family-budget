@@ -1,11 +1,21 @@
 export const CATEGORIES = [
-  { id: "groceries", label: "买菜食材", icon: "◌" },
-  { id: "dining", label: "餐饮外食", icon: "◷" },
-  { id: "transport", label: "交通出行", icon: "↗" },
-  { id: "household", label: "日用家居", icon: "⌂" },
-  { id: "utilities", label: "水电通信", icon: "⌁" },
-  { id: "medical", label: "医疗健康", icon: "+" },
-  { id: "other", label: "其他支出", icon: "⋯" },
+  { id: "groceries", label: "买菜食材", icon: "菜", group: "日常生活" },
+  { id: "dining", label: "餐饮外食", icon: "食", group: "日常生活" },
+  { id: "transport", label: "交通出行", icon: "行", group: "日常生活" },
+  { id: "housing", label: "房租房贷", icon: "住", group: "日常生活" },
+  { id: "utilities", label: "水电通信", icon: "用", group: "日常生活" },
+  { id: "household", label: "日用家居", icon: "家", group: "购物与家庭" },
+  { id: "clothing", label: "服饰鞋包", icon: "衣", group: "购物与家庭" },
+  { id: "electronics", label: "数码家电", icon: "电", group: "购物与家庭" },
+  { id: "education", label: "学习教育", icon: "学", group: "购物与家庭" },
+  { id: "childcare", label: "母婴育儿", icon: "育", group: "购物与家庭" },
+  { id: "pets", label: "宠物开销", icon: "宠", group: "购物与家庭" },
+  { id: "medical", label: "医疗健康", icon: "健", group: "健康与保障" },
+  { id: "insurance", label: "商业保险", icon: "保", group: "健康与保障" },
+  { id: "entertainment", label: "休闲娱乐", icon: "乐", group: "休闲与人情" },
+  { id: "travel", label: "旅游度假", icon: "游", group: "休闲与人情" },
+  { id: "gifts", label: "人情礼金", icon: "礼", group: "休闲与人情" },
+  { id: "other", label: "其他支出", icon: "余", group: "其他" },
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number]["id"];
@@ -15,14 +25,28 @@ export const CATEGORY_LABELS = Object.fromEntries(
   CATEGORIES.map(({ id, label }) => [id, label]),
 ) as Record<Category, string>;
 
+export const CATEGORY_ICONS = Object.fromEntries(
+  CATEGORIES.map(({ id, icon }) => [id, icon]),
+) as Record<Category, string>;
+
 export const DEFAULT_ALLOCATIONS: Record<Category, number> = {
-  groceries: 45,
-  dining: 15,
-  transport: 10,
-  household: 10,
-  utilities: 10,
+  groceries: 30,
+  dining: 10,
+  transport: 8,
+  housing: 10,
+  utilities: 8,
+  household: 8,
+  clothing: 2,
+  electronics: 2,
+  education: 2,
+  childcare: 2,
+  pets: 1,
   medical: 5,
-  other: 5,
+  insurance: 3,
+  entertainment: 2,
+  travel: 2,
+  gifts: 2,
+  other: 3,
 };
 
 export const DEFAULT_BASKET = [

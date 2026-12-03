@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEFAULT_ALLOCATIONS, DEFAULT_BASKET, type Dashboard, type Expense, type Household } from "../src/shared/domain";
+import { DEFAULT_ALLOCATIONS, DEFAULT_BASKET, createEmptyCategoryTotals, type Dashboard, type Expense, type Household } from "../src/shared/domain";
 import {
   BUDGET_PRESETS,
   analyzeSpendingInsights,
@@ -19,6 +19,10 @@ test("classifyExpenseText recognizes Chengdu merchants and daily categories", ()
   assert.equal(classifyExpenseText("交成都燃气天然气费").category, "utilities");
   assert.equal(classifyExpenseText("德仁堂买感冒药").category, "medical");
   assert.equal(classifyExpenseText("名创优品买抽纸和洗衣液").category, "household");
+  assert.equal(classifyExpenseText("淘宝买运动鞋").category, "clothing");
+  assert.equal(classifyExpenseText("支付宝交车险").category, "insurance");
+  assert.equal(classifyExpenseText("宠物医院体检").category, "pets");
+  assert.equal(classifyExpenseText("京东买奶粉").category, "childcare");
   assert.equal(classifyExpenseText("随手一笔").category, "other");
 });
 
@@ -61,12 +65,20 @@ test("BUDGET_PRESETS and suggestSmartAllocations always total 100%", () => {
     assert.equal(sum, 100, `preset ${preset.id} must sum to 100`);
   }
   const suggested = suggestSmartAllocations(
-    { groceries: 200000, dining: 120000, transport: 30000, household: 40000, utilities: 50000, medical: 10000, other: 0 },
+    { ...createEmptyCategoryTotals(), groceries: 200000, dining: 120000, transport: 30000, household: 40000, utilities: 50000, medical: 10000 },
     DEFAULT_ALLOCATIONS,
   );
   const sum = Object.values(suggested).reduce((a, b) => a + b, 0);
   assert.equal(sum, 100);
   assert.ok(suggested.groceries > suggested.medical);
+});
+
+test("smart allocation gives newly used categories a share while leaving unused zero categories alone", () => {
+  const empty = createEmptyCategoryTotals();
+  const selected = suggestSmartAllocations({ ...empty, pets: 10000 }, { ...empty, groceries: 100 });
+  assert.equal(selected.pets, 70);
+  assert.equal(selected.groceries, 30);
+  assert.equal(selected.electronics, 0);
 });
 
 test("analyzeSpendingInsights predicts pace and flags over-budget categories", () => {
@@ -90,7 +102,7 @@ test("analyzeSpendingInsights predicts pace and flags over-budget categories", (
     budgetCents: 500000,
     remainingCents: 250000,
     expenseCount: 3,
-    categoryTotals: { groceries: 80000, dining: 120000, transport: 50000, household: 0, utilities: 0, medical: 0, other: 0 },
+    categoryTotals: { ...createEmptyCategoryTotals(), groceries: 80000, dining: 120000, transport: 50000 },
     memberTotals: { 爸爸: 170000, 妈妈: 80000 },
     recentExpenses: expenses,
   };

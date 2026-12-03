@@ -21,6 +21,11 @@ type KeywordRule = {
   keywords: readonly string[];
 };
 
+const GROCERY_MERCHANTS = [
+  "红旗连锁", "舞东风", "盒马", "永辉", "山姆", "沃尔玛", "益民菜市", "菜市场", "农贸市场",
+  "朴朴", "美团买菜", "叮咚买菜", "小象超市", "大润发", "伊藤洋华堂", "伊藤", "麦德龙", "菜市", "超市",
+] as const;
+
 const KEYWORD_RULES: readonly KeywordRule[] = [
   { category: "housing", keywords: ["房租", "房贷", "租金", "住房贷款", "租房押金"] },
   { category: "clothing", keywords: ["服装", "衣服", "羽绒服", "运动鞋", "裤子", "外套", "童装", "鞋包"] },
@@ -34,9 +39,7 @@ const KEYWORD_RULES: readonly KeywordRule[] = [
   {
     category: "groceries",
     keywords: [
-      "红旗连锁", "舞东风", "盒马", "永辉", "山姆", "沃尔玛", "益民菜市", "菜市场", "农贸市场",
-      "朴朴", "美团买菜", "叮咚买菜", "小象超市", "大润发", "伊藤洋华堂", "伊藤", "麦德龙", "生鲜",
-      "买菜", "菜市", "超市", "蔬菜", "青菜", "水果", "猪肉", "牛肉", "排骨", "鸡蛋", "大米",
+      "生鲜", "买菜", "蔬菜", "青菜", "水果", "猪肉", "牛肉", "排骨", "鸡蛋", "大米",
       "菜籽油", "粮油", "豆腐", "牛奶", "酸奶", "米面", "鲜肉", "水产", "海鲜", "果蔬",
     ],
   },
@@ -107,10 +110,13 @@ export function classifyExpenseText(text: string): {
   const normalized = text.trim().toLowerCase();
   if (!normalized) return { category: "other", matchedKeyword: null, confidence: "low" };
 
+  // Supermarkets sell many kinds of goods; use the store only when no category term matches.
+  const groceryMerchants = GROCERY_MERCHANTS.filter((name) => normalized.includes(name));
+  const categoryText = groceryMerchants.reduce((text, name) => text.replaceAll(name, " "), normalized);
   let best: { category: Category; keyword: string; score: number } | null = null;
   for (const rule of KEYWORD_RULES) {
     for (const keyword of rule.keywords) {
-      if (normalized.includes(keyword.toLowerCase())) {
+      if (categoryText.includes(keyword.toLowerCase())) {
         const score = keyword.length;
         if (!best || score > best.score) {
           best = { category: rule.category, keyword, score };
@@ -118,7 +124,11 @@ export function classifyExpenseText(text: string): {
       }
     }
   }
-  if (!best) return { category: "other", matchedKeyword: null, confidence: "low" };
+  if (!best) {
+    return groceryMerchants[0]
+      ? { category: "groceries", matchedKeyword: groceryMerchants[0], confidence: "medium" }
+      : { category: "other", matchedKeyword: null, confidence: "low" };
+  }
   return {
     category: best.category,
     matchedKeyword: best.keyword,

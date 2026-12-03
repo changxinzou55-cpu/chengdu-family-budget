@@ -48,6 +48,12 @@ test("quick entry distinguishes utility bills and grocery discounts from goods a
   assert.equal(parseNaturalExpense("给侄女发红包 200").category, "gifts");
 });
 
+test("specific items take precedence over mixed-product supermarket names", () => {
+  assert.equal(parseNaturalExpense("在沃尔玛买洗衣机 2600").category, "electronics");
+  assert.equal(classifyExpenseText("永辉超市买猫粮").category, "pets");
+  assert.equal(classifyExpenseText("红旗连锁高新店").category, "groceries");
+});
+
 test("parseNaturalExpense extracts amount, date, merchant, and category from Chinese sentences", () => {
   const r1 = parseNaturalExpense("在红旗连锁买菜花了68.5元", "2026-12-01");
   assert.equal(r1.amountCents, 6850);

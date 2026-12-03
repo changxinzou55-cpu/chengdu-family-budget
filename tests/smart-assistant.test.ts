@@ -43,6 +43,7 @@ test("extractReceiptDate and extractReceiptMerchant parse OCR text safely", () =
 
 test("quick entry distinguishes utility bills and grocery discounts from goods and gifts", () => {
   assert.equal(parseNaturalExpense("交空调电费 180").category, "utilities");
+  assert.equal(parseNaturalExpense("咖啡馆停车费 10元").category, "transport");
   assert.equal(parseNaturalExpense("用红包买鸡蛋 18").category, "groceries");
   assert.equal(parseNaturalExpense("买空调 2600").category, "electronics");
   assert.equal(parseNaturalExpense("给侄女发红包 200").category, "gifts");

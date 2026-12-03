@@ -27,6 +27,10 @@ const GROCERY_MERCHANTS = [
 ] as const;
 
 const GROCERY_OR_DINING_ITEMS = new Set(["包子", "馒头", "面包", "蛋糕", "甜品", "咖啡"]);
+const GROCERY_LANDMARK = new RegExp(
+  "(?:" + GROCERY_MERCHANTS.join("|") + ")(?:超市|门店|店)?(?=\\s*的?(?:附近|旁|对面|斜对面|隔壁|门口|周边|边上))",
+  "g",
+);
 
 const KEYWORD_RULES: readonly KeywordRule[] = [
   { category: "housing", keywords: ["房租", "房贷", "租金", "住房贷款", "租房押金"] },
@@ -50,7 +54,7 @@ const KEYWORD_RULES: readonly KeywordRule[] = [
     keywords: [
       "海底捞", "小龙坎", "大龙燚", "蜀大侠", "巴奴", "茶百道", "霸王茶姬", "蜜雪冰城", "喜茶",
       "瑞幸", "星巴克", "肯德基", "麦当劳", "必胜客", "乡村基", "大米先生", "老麻抄手", "钟水饺",
-      "火锅", "串串", "冒菜", "钵钵鸡", "川菜", "烧烤", "烤肉", "日料", "奶茶", "咖啡",
+      "火锅", "串串", "冒菜", "钵钵鸡", "川菜", "烧烤", "烤肉", "日料", "奶茶", "咖啡", "喝咖啡", "咖啡馆",
       "外卖", "美团外卖", "饿了么", "吃饭", "聚餐", "早餐", "午饭", "午餐", "晚饭", "晚餐",
       "宵夜", "夜宵", "面馆", "抄手", "米线", "包子", "馒头", "面包", "蛋糕", "甜品",
       "餐饮", "饭店", "酒楼", "餐厅", "小吃", "快餐",
@@ -109,7 +113,7 @@ export function classifyExpenseText(text: string): {
   matchedKeyword: string | null;
   confidence: "high" | "medium" | "low";
 } {
-  const normalized = text.trim().toLowerCase();
+  const normalized = text.trim().toLowerCase().replace(GROCERY_LANDMARK, " ");
   if (!normalized) return { category: "other", matchedKeyword: null, confidence: "low" };
 
   // Supermarkets sell many kinds of goods; use the store only when no category term matches.

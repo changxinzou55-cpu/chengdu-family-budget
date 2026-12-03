@@ -81,8 +81,17 @@ test("a rejected product is not quoted in place of the one the shopper wants", (
 });
 
 test("earbuds without the included case do not receive the standard bundle price", () => {
-  for (const prompt of ["AirPods Pro 3 不含充电盒多少钱", "AirPods Pro 3，不要充电盒", "AirPods Pro 3 单耳"]) {
+  for (const prompt of ["AirPods Pro 3 不含充电盒多少钱", "AirPods Pro 3，不要充电盒", "AirPods Pro 3，不要 AirPods Pro 3 的充电盒", "AirPods Pro 3 单耳"]) {
     assert.equal(lookupShoppingPrices(prompt).kind, "missing", prompt);
   }
   assert.equal(lookupShoppingPrices("AirPods Pro 3").kind, "model");
+});
+
+test("rejecting a named configuration still allows the compatible version if no different purchase is requested", () => {
+  const robot = lookupShoppingPrices("不要米家扫拖机器人5 Pro 自动排水版，要水箱版");
+  assert.equal(robot.kind, "model");
+  if (robot.kind === "model") assert.deepEqual(robot.prices.map(({ spec, cents }) => [spec, cents]), [["水箱版", 305900]]);
+  const replacement = lookupShoppingPrices("不要米家扫拖机器人5 Pro 自动排水版，改买 AirPods Pro 3");
+  assert.equal(replacement.kind, "model");
+  if (replacement.kind === "model") assert.deepEqual(replacement.prices.map(({ item }) => item), ["AirPods Pro 3"]);
 });

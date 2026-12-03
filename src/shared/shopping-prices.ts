@@ -84,9 +84,14 @@ export type ShoppingPriceResult =
   | { kind: "model" | "category"; label: string; prices: ShoppingPrice[] }
   | { kind: "missing" };
 
-// Only skip exclusions that are compatible with a catalog listing. A missing charging case is a different bundle.
-const extras = /(?:保护|手机|耳机)壳|保护套|钢化膜|充电[器线]|(?:手机)?支架|滤芯|配件|耗材|上下水|自动[上下排]水|[上下排]水版|带扶手/;
-const unsupportedSpec = new RegExp(extras.source + "|二手|翻新|官换|充电盒|单耳|耳机裸机");
+const drainage = /(?:自动[上下排]水|上下水|[上下排]水版)(?:版|款)?/;
+const alternateConfigurations = [
+  { category: "vacuum", excluded: drainage },
+  { category: "chair", excluded: /带扶手(?:版|款)?/ },
+];
+const bundleParts = /充电盒|单耳|耳机裸机/;
+const extras = new RegExp("(?:保护|手机|耳机)壳|保护套|钢化膜|充电[器线]|(?:手机)?支架|滤芯|配件|耗材|带扶手|" + drainage.source);
+const unsupportedSpec = new RegExp(extras.source + "|二手|翻新|官换|" + bundleParts.source);
 const excludedSpec = new RegExp(
   "(?:不想要|不需要|不考虑|不要|不带|不用|不含|不买|不选|排除)\\s*(?:带|买|选)?\\s*(?:" + extras.source + "|扶手)(?:版|款)?",
   "g",
@@ -94,14 +99,31 @@ const excludedSpec = new RegExp(
 
 function requestedProductText(prompt: string) {
   const rejectedProduct = /^(?:(?:我(?:们)?)\s*)?(?:(?:但(?:是)?|并|也)\s*)?(?:不(?:要|想要|考虑|选|(?:想|打算)?买)|排除)/;
-  return prompt.normalize("NFKC").toLowerCase().split(/[,。;!?、\n]+|而是|改买/)
-    .map((clause) => clause.trim())
-    .filter((clause) => {
-      if (!rejectedProduct.test(clause)) return true;
-      const model = compact(clause);
-      return !products.some(({ aliases }) => aliases.some((alias) => model.includes(compact(alias.toLowerCase()))));
-    })
-    .filter(Boolean).join(", ");
+  const configurationOrPrice = /^(?:(?:只?(?:想要|想买|要|买|选|看|查))?(?:水箱版|无扶手(?:版)?)\s*)?(?:的?(?:多少钱|价格|报价))?$/;
+  const wanted: string[] = [];
+  const variantOnly: string[] = [];
+  for (const part of prompt.normalize("NFKC").toLowerCase().split(/[,。;!?、\n]+|而是|改买/)) {
+    const clause = part.trim();
+    if (!clause) continue;
+    const excluded = rejectedProduct.exec(clause);
+    if (!excluded) {
+      wanted.push(clause);
+      continue;
+    }
+    const detail = clause.slice(excluded[0].length).trim();
+    const modelText = compact(detail);
+    const named = products.filter(({ aliases }) => aliases.some((alias) => matchesAlias(modelText, alias)));
+    if (!named.length || bundleParts.test(detail)) {
+      wanted.push(clause);
+      continue;
+    }
+    // Declining an optional configuration can leave the same model as the intended purchase.
+    const alternate = alternateConfigurations.find(({ category, excluded }) =>
+      named.some((product) => product.category === category) && excluded.test(detail));
+    if (alternate) variantOnly.push(detail.replace(alternate.excluded, " "));
+  }
+  if (variantOnly.length === 1 && wanted.every((clause) => configurationOrPrice.test(clause))) return variantOnly[0];
+  return wanted.join(", ");
 }
 
 export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {

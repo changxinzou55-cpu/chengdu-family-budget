@@ -1,0 +1,109 @@
+export type ShoppingPrice = {
+  item: string;
+  spec: string;
+  cents: number;
+  source: string;
+  url: string;
+  date: string;
+};
+
+type Product = {
+  name: string;
+  aliases: readonly string[];
+  category: string;
+  source: string;
+  url: string;
+  date?: string;
+  options: readonly { spec: string; yuan: number; storage?: string }[];
+};
+
+const checkedOn = "2026-12-03";
+const appleStore = "https://www.apple.com.cn/shop/";
+const iphone17Launch = "https://www.apple.com.cn/newsroom/2025/09/apple-unveils-iphone-17-pro-and-iphone-17-pro-max-cn/";
+
+const products: readonly Product[] = [
+  { name: "iPhone 17e", aliases: ["iPhone 17e", "苹果17e"], category: "phone", source: "Apple 中国大陆", url: appleStore + "buy-iphone/iphone-17e", options: [{ spec: "256GB", yuan: 5299, storage: "256gb" }, { spec: "512GB", yuan: 7299, storage: "512gb" }] },
+  { name: "iPhone 17", aliases: ["iPhone 17", "苹果17"], category: "phone", source: "Apple 中国大陆", url: appleStore + "buy-iphone/iphone-17", options: [{ spec: "256GB", yuan: 6799, storage: "256gb" }, { spec: "512GB", yuan: 8799, storage: "512gb" }] },
+  { name: "iPhone 17 Pro", aliases: ["iPhone 17 Pro", "苹果17 Pro"], category: "phone", source: "Apple 中国大陆 · 发布价", url: iphone17Launch, date: "2025-09-10", options: [{ spec: "256GB", yuan: 8999, storage: "256gb" }] },
+  { name: "iPhone 17 Pro Max", aliases: ["iPhone 17 Pro Max", "苹果17 Pro Max"], category: "phone", source: "Apple 中国大陆 · 发布价", url: iphone17Launch, date: "2025-09-10", options: [{ spec: "256GB", yuan: 9999, storage: "256gb" }] },
+  { name: "AirPods 5", aliases: ["AirPods 5", "苹果耳机5代"], category: "headphones", source: "Apple 中国大陆", url: appleStore + "buy-airpods/airpods-5", options: [{ spec: "标准版", yuan: 999 }] },
+  { name: "AirPods Pro 3", aliases: ["AirPods Pro 3", "AirPods Pro 第三代", "苹果耳机 Pro 3"], category: "headphones", source: "Apple 中国大陆", url: appleStore + "buy-airpods/airpods-pro-3", options: [{ spec: "标准版", yuan: 1899 }] },
+  { name: "MacBook Neo", aliases: ["MacBook Neo"], category: "laptop", source: "Apple 中国大陆", url: appleStore + "buy-mac", options: [{ spec: "基础配置 · 起价", yuan: 5499 }] },
+  { name: "MacBook Air", aliases: ["MacBook Air", "苹果笔记本Air"], category: "laptop", source: "Apple 中国大陆", url: appleStore + "buy-mac", options: [{ spec: "基础配置 · 起价", yuan: 9999 }] },
+  { name: "iPad Air", aliases: ["iPad Air", "苹果平板Air"], category: "tablet", source: "Apple 中国大陆", url: appleStore + "buy-ipad", options: [{ spec: "基础配置 · 起价", yuan: 5999 }] },
+  { name: "iPad mini", aliases: ["iPad mini", "苹果平板mini"], category: "tablet", source: "Apple 中国大陆", url: appleStore + "buy-ipad", options: [{ spec: "基础配置 · 起价", yuan: 5499 }] },
+  { name: "米家扫拖机器人 5", aliases: ["米家扫拖机器人5", "米家扫地机器人5", "小米扫地机器人5", "小米扫拖机器人5"], category: "vacuum", source: "小米有品", url: "https://www.xiaomiyoupin.com/detail?gid=180177", options: [{ spec: "水箱版", yuan: 2449 }] },
+  { name: "米家扫拖机器人 5 Pro", aliases: ["米家扫拖机器人5 Pro", "米家扫地机器人5 Pro", "小米扫地机器人5 Pro", "小米扫拖机器人5 Pro"], category: "vacuum", source: "小米有品", url: "https://www.xiaomiyoupin.com/detail?gid=178165", options: [{ spec: "水箱版", yuan: 3059 }] },
+  { name: "宜家 FLINTAN 福通办公椅", aliases: ["FLINTAN", "福通办公椅", "福通椅"], category: "chair", source: "宜家中国", url: "https://www.ikea.cn/cn/zh/p/flintan-fu-tong-ban-gong-yi-hei-se-30489032/", options: [{ spec: "黑色 · 无扶手", yuan: 399 }] },
+  { name: "宜家 MARKUS 马库斯办公椅", aliases: ["MARKUS", "马库斯办公椅", "马库斯椅"], category: "chair", source: "宜家中国", url: "https://www.ikea.cn/cn/zh/p/markus-ma-ku-si-ban-gong-yi-wei-suo-er-shen-hui-se-50261151/", options: [{ spec: "深灰色 · 502.611.51", yuan: 999 }] },
+  { name: "宜家 TERTIAL 特提亚台灯", aliases: ["TERTIAL", "特提亚台灯", "特提亚工作灯"], category: "lamp", source: "宜家中国", url: "https://www.ikea.cn/cn/zh/p/tertial-te-ti-ya-gong-zuo-deng-qian-lan-se-80504290/", options: [{ spec: "浅蓝色 · 805.042.90", yuan: 89.99 }] },
+  { name: "迪卡侬 Jogflow 190 MAX", aliases: ["Jogflow 190 MAX"], category: "running", source: "迪卡侬中国", url: "https://www.decathlon.com.cn/product-detail?category_id=644a1c540c5c730001d1e41e&dsm_code=365587&model_code=8943148", options: [{ spec: "男士缓震跑鞋 · 8943148", yuan: 249.90 }] },
+];
+
+const categories: readonly { label: string; id: string; aliases: string[] }[] = [
+  { label: "手机", id: "phone", aliases: ["手机", "苹果手机", "iphone"] },
+  { label: "降噪耳机", id: "headphones", aliases: ["降噪耳机", "无线降噪耳机", "苹果耳机", "airpods"] },
+  { label: "笔记本电脑", id: "laptop", aliases: ["笔记本电脑", "笔记本", "苹果笔记本", "macbook"] },
+  { label: "平板电脑", id: "tablet", aliases: ["平板电脑", "平板", "苹果平板", "ipad"] },
+  { label: "扫地机器人", id: "vacuum", aliases: ["扫地机器人", "扫拖机器人", "米家扫地机器人", "小米扫地机器人", "米家扫拖机器人", "小米扫拖机器人"] },
+  { label: "办公椅", id: "chair", aliases: ["办公椅", "人体工学椅", "电脑椅", "宜家办公椅"] },
+  { label: "台灯", id: "lamp", aliases: ["台灯", "工作灯", "书桌台灯", "宜家台灯"] },
+  { label: "跑鞋", id: "running", aliases: ["跑鞋", "跑步鞋", "迪卡侬跑鞋", "迪卡侬跑步鞋"] },
+];
+
+const compact = (value: string) => value.replace(/[\s\-‐‑–—·]/g, "");
+
+function matchesAlias(input: string, alias: string) {
+  const token = compact(alias.toLowerCase());
+  let start = input.indexOf(token);
+  while (start >= 0) {
+    const before = input[start - 1] ?? "";
+    const after = input[start + token.length] ?? "";
+    if (!(/[a-z0-9]$/.test(token) && /[a-z0-9]/.test(after)) &&
+        !(/^[a-z0-9]/.test(token) && /[a-z0-9]/.test(before))) return true;
+    start = input.indexOf(token, start + token.length);
+  }
+  return false;
+}
+
+function priceOptions(product: Product, requestedStorage?: string, examples = false): ShoppingPrice[] {
+  const options = requestedStorage && ["phone", "laptop", "tablet"].includes(product.category)
+    ? product.options.filter(({ storage }) => storage === requestedStorage)
+    : product.options;
+  return (examples ? options.slice(0, 1) : options).map(({ spec, yuan }) => ({
+    item: product.name,
+    spec,
+    cents: Math.round(yuan * 100),
+    source: product.source,
+    url: product.url,
+    date: product.date ?? checkedOn,
+  }));
+}
+
+export type ShoppingPriceResult =
+  | { kind: "model" | "category"; label: string; prices: ShoppingPrice[] }
+  | { kind: "missing" };
+
+export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
+  const input = prompt.normalize("NFKC").trim().toLowerCase();
+  if (!input || /二手|翻新|官换|保护壳|手机壳|耳机壳|保护套|钢化膜|充电器|充电线|配件|耗材|上下水|自动上水|带扶手|无线充电盒/.test(input)) return { kind: "missing" };
+  const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
+  const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
+  const modelInput = compact(input.replace(storagePattern, " "));
+  const matches = products.filter(({ aliases }) => aliases.some((alias) => matchesAlias(modelInput, alias)));
+  if (matches.length) {
+    if (storage.length > 1) return { kind: "missing" };
+    const prices = matches.flatMap((product) => priceOptions(product, storage[0])).slice(0, 4);
+    return prices.length ? { kind: "model", label: matches.length === 1 ? matches[0].name : "匹配到多个商品", prices } : { kind: "missing" };
+  }
+  const shortName = compact(input
+    .replace(/^(?:我)?(?:最近|现在)?(?:(?:想要?|准备|打算|计划)(?:买|选|换|入手)?|买|换|入手)?(?:一?[个台部副把双款只])?\s*/, "")
+    .replace(/[,，。！？?!]*$/, "")
+    .replace(/[,，\s]*(?:大概|大约)?(?:要)?(?:多少钱|什么价|什么价格|预算多少|贵不贵)$/, "")
+    .trim());
+  const category = categories.find(({ aliases }) => aliases.includes(shortName));
+  if (!category) return { kind: "missing" };
+  const prices = products.filter((product) => product.category === category.id)
+    .slice(0, 3).flatMap((product) => priceOptions(product, undefined, true));
+  return { kind: "category", label: category.label, prices };
+}

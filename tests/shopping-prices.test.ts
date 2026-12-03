@@ -1,0 +1,39 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { lookupShoppingPrices } from "../src/shared/shopping-prices";
+
+test("a Chinese prompt returns dated CNY prices for the requested model and storage", () => {
+  const result = lookupShoppingPrices("我想买个 ｉＰｈｏｎｅ 17 512 GB，月收入8000元");
+  assert.equal(result.kind, "model");
+  if (result.kind !== "model") return;
+  assert.deepEqual(result.prices.map(({ cents, spec }) => [cents, spec]), [[879900, "512GB"]]);
+  assert.equal(new URL(result.prices[0].url).hostname, "www.apple.com.cn");
+  assert.match(result.prices[0].date, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test("similar model names don't leak base model prices into Pro and 17e results", () => {
+  const max = lookupShoppingPrices("苹果17 Pro Max 多少钱");
+  assert.equal(max.kind, "model");
+  if (max.kind === "model") assert.deepEqual(max.prices.map(({ cents }) => cents), [999900]);
+  const robot = lookupShoppingPrices("小米扫地机器人5 Pro");
+  assert.equal(robot.kind, "model");
+  if (robot.kind === "model") assert.deepEqual(robot.prices.map(({ cents }) => cents), [305900]);
+  const budget = lookupShoppingPrices("iPhone 17e");
+  assert.equal(budget.kind, "model");
+  if (budget.kind === "model") assert.deepEqual(budget.prices.map(({ cents }) => cents), [529900, 729900]);
+});
+
+test("category prompts give labeled examples and preserve cent precision", () => {
+  const chairs = lookupShoppingPrices("我想买个办公椅，大概多少钱？");
+  assert.equal(chairs.kind, "category");
+  if (chairs.kind === "category") assert.deepEqual(chairs.prices.map(({ cents }) => cents), [39900, 99900]);
+  const lamp = lookupShoppingPrices("宜家 TERTIAL 台灯");
+  assert.equal(lamp.kind, "model");
+  if (lamp.kind === "model") assert.equal(lamp.prices[0].cents, 8999);
+});
+
+test("unverified models, incompatible configurations and secondhand items don't display a price", () => {
+  for (const prompt of ["", "索尼 WH-1000XM6 降噪耳机", "iPhone 17 1TB", "iPhone 170", "二手iPhone 17", "苹果17手机壳", "iPhone 17 的充电器", "iPad Air 512GB", "小米扫拖机器人5 Pro 上下水版", "宜家办公椅带扶手"]) {
+    assert.equal(lookupShoppingPrices(prompt).kind, "missing", prompt);
+  }
+});

@@ -864,20 +864,68 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 .nav-item.selected::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--green); animation: navIndicatorIn .24s cubic-bezier(.22, 1, .36, 1) both; }
 .mobile-nav button.active svg { animation: mobileNavPop .32s cubic-bezier(.34, 1.56, .64, 1); }
 
+.shopping-workspace { display: grid; gap: 17px; }
+.goal-hero {
+  position: relative; overflow: hidden; isolation: isolate; border-radius: 18px;
+  padding: clamp(20px, 4vw, 42px); color: #e5f0ea;
+  background: radial-gradient(ellipse at 88% 4%, #386859 0%, transparent 52%), linear-gradient(133deg, #142e2b, #234c41);
+  box-shadow: 0 12px 28px #14352a22;
+}
+.goal-hero-content { position: relative; max-width: 680px; }
+.goal-hero .goal-kicker { color: #e4cb92; margin: 0 0 10px; }
+.goal-kicker span { margin: 0 6px; opacity: .7; }
+.goal-hero h1 { color: #fffaf0; font-size: clamp(28px, 3.5vw, 43px); margin: 0 0 8px; }
+.goal-intro { margin: 0 0 21px; color: #e0eee7; font-size: 14px; line-height: 1.6; }
+.goal-illustration { position: absolute; z-index: -1; width: clamp(200px, 34%, 360px); height: auto; inset: 0 12px auto auto; color: #e6e6a8; }
+.goal-prompt { padding: 11px; border: 1px solid #d4ead154; border-radius: 12px; background: #122b28c7; }
+.goal-prompt label { display: block; padding: 0 2px 8px; color: #e4cb92; font-size: 12px; font-weight: 700; }
+.goal-prompt label span { margin-left: 7px; color: #f8f5e9; }
+.goal-prompt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px; }
+.goal-prompt input { width: 100%; min-width: 0; min-height: 44px; padding: 9px 11px; border: 1px solid #dbe0d3; border-radius: 8px; background: #fffefa; color: var(--ink); font-size: 16px; }
+.goal-prompt .goal-lookup { min-height: 44px; white-space: nowrap; border-radius: 8px; border-color: #e4cb92; background: #e4cb92; color: #24362d; }
+.goal-prompt .goal-lookup:hover:not(:disabled) { background: #f2daa3; }
+.goal-prompt :focus-visible { outline-color: #f7db9c; }
+.goal-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12px; }
+.goal-examples > span { color: #c0d8cf; margin: 0 2px; }
+.goal-examples button { min-height: 30px; padding: 3px 9px; border: 1px solid #d4ead14d; border-radius: 999px; background: #d4ead11c; color: #f4faf6; }
+.goal-examples button:hover { background: #d4ead135; }
+.goal-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.goal-quotes { padding: clamp(15px, 2.8vw, 25px); animation: cardReveal .32s ease both; }
+.goal-quotes-heading, .goal-missing { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.goal-quotes-heading > div, .goal-missing > div { min-width: 0; }
+.goal-quotes h2 { margin: 4px 0 0; font-size: 21px; overflow-wrap: anywhere; }
+.goal-quotes-heading > p, .goal-missing > div > p:last-child { max-width: 360px; margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.6; }
+.goal-missing > div > p:last-child { margin-top: 6px; }
+.goal-quote-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 9px; margin-top: 13px; }
+.goal-quote { display: grid; grid-template-rows: auto auto 1fr auto auto auto; align-items: end; gap: 5px; min-width: 0; padding: 12px; border: 1px solid #deddd0; border-radius: 12px; background: linear-gradient(155deg, #f8f1e2, #fffefa 72%); transition: border-color .2s, background-color .2s; }
+.goal-quote[data-selected="true"] { border-color: #87a592; background: linear-gradient(155deg, #e5f1e7, #fffefa 72%); }
+.goal-quote h3 { margin: 0; font-size: 14px; color: var(--navy); overflow-wrap: anywhere; }
+.goal-spec, .goal-quote time { color: var(--ink-soft); font-size: 12px; }
+.goal-price { padding: 4px 0; color: #20483b; font-size: clamp(23px, 3vw, 29px); font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -.035em; overflow-wrap: anywhere; }
+.goal-quote a { justify-self: start; color: #34604f; font-size: 12px; text-underline-offset: 3px; }
+.goal-quote .button { margin-top: 6px; }
+.goal-quote .button[aria-pressed="true"] { background: var(--green-soft); color: #315746; }
 .shopping-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; gap: 16px; }
 .shopping-form, .shopping-result { padding: clamp(15px, 2.8vw, 25px); }
 .shopping-panel-heading h2 { margin: 4px 0 0; font-size: 21px; overflow-wrap: anywhere; }
 .shopping-search { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
 .taobao-link { text-decoration: none; color: #87491e; border-color: #e9d5c5; background: #fff4e9; white-space: nowrap; }
 .taobao-link:hover:not(:disabled) { background: #ffeada; border-color: #d9aa87; }
-.shopping-hint, .shopping-placeholder { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.65; }
-.shopping-placeholder { margin-top: 14px; }
+.shopping-hint { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.65; }
 .shopping-reference .button { min-height: 32px; }
-.shopping-result { background: linear-gradient(154deg, #f0f7f0, var(--paper) 55%); }
-.shopping-target { display: grid; gap: 6px; margin-top: 15px; color: var(--green); font-size: 12px; }
-.shopping-target progress { width: 100%; height: 10px; accent-color: var(--green); }
+.shopping-result { background: radial-gradient(ellipse at 90% -15%, #d8eade, transparent 72%), var(--paper); }
+.goal-route-preview p { margin: 12px 0; color: var(--ink-soft); line-height: 1.55; font-size: 13px; }
+.goal-route-preview ol { display: grid; gap: 0; counter-reset: goal-step; padding: 0; margin: 0; list-style: none; }
+.goal-route-preview li { display: grid; position: relative; gap: 4px; padding: 8px 0 12px 36px; counter-increment: goal-step; }
+.goal-route-preview li::before { content: counter(goal-step); position: absolute; inset: 7px auto auto 0; display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid #bed4c4; border-radius: 50%; background: #f4f9f3; color: #355c48; font-size: 11px; font-weight: 700; }
+.goal-route-preview li:not(:last-child)::after { content: ""; position: absolute; top: 35px; bottom: -4px; left: 12px; border-left: 1px dashed #a4b8ab; }
+.goal-route-preview li strong { color: var(--navy); font-size: 13px; }
+.goal-route-preview li span { color: var(--ink-soft); font-size: 12px; }
+.shopping-target { display: grid; gap: 7px; margin-top: 15px; padding: 11px; border: 1px solid var(--green-line); border-radius: 10px; background: #f6faf5; color: #315d48; font-size: 12px; }
+.shopping-target > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px; }
+.shopping-target progress { width: 100%; height: 11px; accent-color: var(--green); }
 .shopping-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin: 16px 0; }
-.shopping-metrics > div { min-width: 0; border-block-start: 1px solid var(--green-line); padding-block-start: 7px; }
+.shopping-metrics > div { min-width: 0; border: 1px solid var(--green-line); border-radius: 8px; padding: 8px; background: #fffefa; }
 .shopping-metrics dt { color: var(--ink-soft); font-size: 12px; }
 .shopping-metrics dd { color: var(--navy); margin: 4px 0 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
 .shopping-advice { padding: 1px 12px; border-radius: 8px; background: var(--green-soft); color: var(--ink); font-size: 13px; line-height: 1.7; }
@@ -886,9 +934,16 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 .shopping-tips strong { display: block; color: var(--navy); }
 .shopping-form input { min-width: 0; }
 @media (max-width: 880px) { .shopping-grid { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .goal-illustration { opacity: .35; inset: -3px -28px auto auto; } }
 @media (max-width: 420px) {
   .shopping-form .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .goal-prompt-row { grid-template-columns: minmax(0, 1fr); }
+  .shopping-search { grid-template-columns: minmax(0, 1fr); }
   .mobile-nav button { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .goal-quotes { animation: none; }
+  .goal-quote { transition: none; }
 }
 
 /* Primary button light sheen & tactile spring */

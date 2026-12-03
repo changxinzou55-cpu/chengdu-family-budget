@@ -28,7 +28,7 @@ const GROCERY_MERCHANTS = [
 
 const GROCERY_OR_DINING_ITEMS = new Set(["包子", "馒头", "面包", "蛋糕", "甜品", "咖啡"]);
 const GROCERY_LANDMARK = new RegExp(
-  "(?:" + GROCERY_MERCHANTS.join("|") + ")(?:超市|门店|店)?(?=\\s*的?(?:附近|旁|对面|斜对面|隔壁|门口|周边|边上))",
+  "(?:" + GROCERY_MERCHANTS.join("|") + ")(?:超市|门店|店)?(?=\\s*的?(?:附近|旁|对面|斜对面|隔壁|门口(?!\\s*(?:自提|取货))|周边|边上))",
   "g",
 );
 

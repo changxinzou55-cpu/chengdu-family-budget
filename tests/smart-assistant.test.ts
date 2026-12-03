@@ -61,6 +61,8 @@ test("supermarket bread stays groceries and receipt addresses do not describe th
   assert.equal(parseNaturalExpense("瑞幸买面包 18元").category, "dining");
   assert.equal(parseNaturalExpense("在超市旁边喝咖啡 18元").category, "dining");
   assert.equal(parseNaturalExpense("在永辉超市附近吃蛋糕 18元").category, "dining");
+  assert.equal(parseNaturalExpense("永辉超市门口自提面包 18元").category, "groceries");
+  assert.equal(parseNaturalExpense("永辉超市门口喝咖啡 18元").category, "dining");
   assert.equal(inferReceiptDetails("沃尔玛\r\n门店地址：交通路 8 号\r\n实付 18.00").category, "groceries");
   assert.equal(inferReceiptDetails("红旗连锁\n成都市交通路 8 号\n地址：航空港高铁站\n实付 18.00").category, "groceries");
   assert.equal(parseNaturalExpense("交通 18元").category, "transport");

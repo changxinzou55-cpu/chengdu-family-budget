@@ -80,6 +80,17 @@ test("a rejected product is not quoted in place of the one the shopper wants", (
   if (replacement.kind === "model") assert.deepEqual(replacement.prices.map(({ cents }) => cents), [529900]);
 });
 
+test("storage on rejected phones does not affect the replacement price", () => {
+  for (const [prompt, expected] of [
+    ["不要 iPhone 17 256GB，改买 AirPods Pro 3", 189900],
+    ["不要 iPhone 17 256GB Pro Max，改买 iPhone 17e 512GB", 729900],
+  ] as const) {
+    const result = lookupShoppingPrices(prompt);
+    assert.equal(result.kind, "model", prompt);
+    if (result.kind === "model") assert.deepEqual(result.prices.map(({ cents }) => cents), [expected]);
+  }
+});
+
 test("earbuds without the included case do not receive the standard bundle price", () => {
   for (const prompt of ["AirPods Pro 3 不含充电盒多少钱", "AirPods Pro 3，不要充电盒", "AirPods Pro 3，不要 AirPods Pro 3 的充电盒", "AirPods Pro 3 单耳"]) {
     assert.equal(lookupShoppingPrices(prompt).kind, "missing", prompt);

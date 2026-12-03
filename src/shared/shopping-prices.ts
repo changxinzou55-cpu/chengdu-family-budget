@@ -97,6 +97,17 @@ const excludedSpec = new RegExp(
   "g",
 );
 
+const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
+const variantAfterStorage = /^\s*(?:pro(?:\s*max)?|max|plus|ultra|mini|air|lite|se|e)(?![a-z0-9])/;
+
+function matchingProducts(input: string) {
+  // A capacity can appear inside the model name, but must not join it to an adjacent amount.
+  const modelInput = compact(input.replace(storagePattern, (capacity: string, _amount: string, _unit: string, index: number) =>
+    variantAfterStorage.test(input.slice(index + capacity.length)) ? "" : "/")
+    .replace(/(?:[¥￥]|rmb)\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|块钱?)/g, "/"));
+  return products.filter(({ aliases }) => aliases.some((alias) => matchesAlias(modelInput, alias)));
+}
+
 function requestedProductText(prompt: string) {
   const rejectedProduct = /^(?:(?:我(?:们)?)\s*)?(?:(?:但(?:是)?|并|也)\s*)?(?:不(?:要|想要|考虑|选|(?:想|打算)?买)|排除)/;
   const configurationOrPrice = /^(?:(?:只?(?:想要|想买|要|买|选|看|查))?(?:水箱版|无扶手(?:版)?)\s*)?(?:的?(?:多少钱|价格|报价))?$/;
@@ -111,8 +122,7 @@ function requestedProductText(prompt: string) {
       continue;
     }
     const detail = clause.slice(excluded[0].length).trim();
-    const modelText = compact(detail);
-    const named = products.filter(({ aliases }) => aliases.some((alias) => matchesAlias(modelText, alias)));
+    const named = matchingProducts(detail);
     if (!named.length || bundleParts.test(detail)) {
       wanted.push(clause);
       continue;
@@ -129,14 +139,8 @@ function requestedProductText(prompt: string) {
 export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   const input = requestedProductText(prompt).replace(excludedSpec, " ").trim();
   if (!input || unsupportedSpec.test(input)) return { kind: "missing" };
-  const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
   const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
-  const variantAfterStorage = /^\s*(?:pro(?:\s*max)?|max|plus|ultra|mini|air|lite|se|e)(?![a-z0-9])/;
-  // A capacity can appear inside the model name, but must not join it to an adjacent amount.
-  const modelInput = compact(input.replace(storagePattern, (capacity: string, _amount: string, _unit: string, index: number) =>
-    variantAfterStorage.test(input.slice(index + capacity.length)) ? "" : "/")
-    .replace(/(?:[¥￥]|rmb)\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|块钱?)/g, "/"));
-  const matches = products.filter(({ aliases }) => aliases.some((alias) => matchesAlias(modelInput, alias)));
+  const matches = matchingProducts(input);
   if (matches.length) {
     if (storage.length > 1) return { kind: "missing" };
     const prices = matches.flatMap((product) => priceOptions(product, storage[0])).slice(0, 4);

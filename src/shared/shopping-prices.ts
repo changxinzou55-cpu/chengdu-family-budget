@@ -117,7 +117,8 @@ function requestedProductText(prompt: string) {
   const rejectedProduct = /^(?:(?:我(?:们)?)\s*)?(?:(?:但(?:是)?|并|也)\s*)?(?:不(?:要|想要|考虑|选|(?:想|打算)?买)|排除)/;
   const configurationOrPrice = /^(?:只?(?:想要|想买|要|买|选|看|查))?\s*(.*?)\s*(?:的?(?:多少钱|价格|报价))?$/;
   const isOnlyConfiguration = (clause: string, spec: RegExp) => {
-    const configuration = configurationOrPrice.exec(clause)?.[1];
+    // “水箱版的” refers to the configuration alone, unlike “石头 G20 水箱版的”.
+    const configuration = configurationOrPrice.exec(clause)?.[1].replace(/\s*的(?:版本|款式)?$/, "");
     return configuration !== undefined && (!configuration || spec.exec(configuration)?.[0] === configuration);
   };
   const wanted: string[] = [];

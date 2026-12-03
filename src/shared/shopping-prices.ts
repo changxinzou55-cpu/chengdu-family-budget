@@ -90,8 +90,20 @@ const excludedSpec = new RegExp(
   "g",
 );
 
+function requestedProductText(prompt: string) {
+  const rejectedProduct = /^(?:(?:我(?:们)?)\s*)?(?:(?:但(?:是)?|并|也)\s*)?(?:不(?:要|想要|考虑|选|(?:想|打算)?买)|排除)/;
+  return prompt.normalize("NFKC").toLowerCase().split(/[,。;!?、\n]+|而是|改买/)
+    .map((clause) => clause.trim())
+    .filter((clause) => {
+      if (!rejectedProduct.test(clause)) return true;
+      const model = compact(clause);
+      return !products.some(({ aliases }) => aliases.some((alias) => model.includes(compact(alias.toLowerCase()))));
+    })
+    .filter(Boolean).join(", ");
+}
+
 export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
-  const input = prompt.normalize("NFKC").toLowerCase().replace(excludedSpec, " ").trim();
+  const input = requestedProductText(prompt).replace(excludedSpec, " ").trim();
   if (!input || unsupportedSpec.test(input)) return { kind: "missing" };
   const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
   const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];

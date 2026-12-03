@@ -71,3 +71,11 @@ test("explicitly unwanted extras do not prevent matched prices", () => {
   if (robot.kind === "model") assert.deepEqual(robot.prices.map(({ cents }) => cents), [305900]);
   assert.equal(lookupShoppingPrices("iPhone 17 不要支架，要充电器").kind, "missing");
 });
+
+test("a rejected product is not quoted in place of the one the shopper wants", () => {
+  assert.equal(lookupShoppingPrices("不要翻新的 iPhone 17，想买全新的 iPhone 16").kind, "missing");
+  assert.equal(lookupShoppingPrices("我不要 iPhone 17").kind, "missing");
+  const replacement = lookupShoppingPrices("我不想买二手 iPhone 17，而是想买 iPhone 17e 256GB");
+  assert.equal(replacement.kind, "model");
+  if (replacement.kind === "model") assert.deepEqual(replacement.prices.map(({ cents }) => cents), [529900]);
+});

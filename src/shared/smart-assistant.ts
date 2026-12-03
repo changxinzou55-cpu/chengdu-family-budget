@@ -115,6 +115,8 @@ export function classifyExpenseText(text: string): {
 } {
   const normalized = text.trim().toLowerCase().replace(GROCERY_LANDMARK, " ");
   if (!normalized) return { category: "other", matchedKeyword: null, confidence: "low" };
+  const ride = /^(?:在[^，。,\n]{1,20})?(?:坐|乘(?:坐)?|叫(?:了)?)?\s*(网约车|出租车|打车|滴滴(?:打车)?|高德打车)\s*(?:去|到|前往)/.exec(normalized);
+  if (ride) return { category: "transport", matchedKeyword: ride[1], confidence: "high" };
 
   // At mixed-purpose venues, classify what was purchased before falling back to the venue.
   const groceryMerchants = GROCERY_MERCHANTS.filter((name) => normalized.includes(name));

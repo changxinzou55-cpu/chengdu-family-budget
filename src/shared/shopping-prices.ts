@@ -95,8 +95,10 @@ export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   }
   const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
   const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
-  // Keep capacity and nearby CNY amounts from joining onto the model number.
-  const modelInput = compact(input.replace(storagePattern, "/")
+  const variantAfterStorage = /^\s*(?:pro(?:\s*max)?|max|plus|ultra|mini|air|lite|se|e)(?![a-z0-9])/;
+  // A capacity can appear inside the model name, but must not join it to an adjacent amount.
+  const modelInput = compact(input.replace(storagePattern, (capacity: string, _amount: string, _unit: string, index: number) =>
+    variantAfterStorage.test(input.slice(index + capacity.length)) ? "" : "/")
     .replace(/(?:[¥￥]|rmb)\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|块钱?)/g, "/"));
   const matches = products.filter(({ aliases }) => aliases.some((alias) => matchesAlias(modelInput, alias)));
   if (matches.length) {

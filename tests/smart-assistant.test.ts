@@ -59,6 +59,9 @@ test("specific items take precedence over mixed-product supermarket names", () =
 test("quick entry treats pet-friendly cafés as venues while keeping actual pet purchases", () => {
   assert.equal(parseNaturalExpense("在宠物友好咖啡馆买拿铁 32元").category, "dining");
   assert.equal(parseNaturalExpense("在宠物咖啡馆买猫粮 32元").category, "pets");
+  assert.equal(parseNaturalExpense("在宠物咖啡馆买逗猫棒 32元").category, "pets");
+  assert.equal(parseNaturalExpense("在宠物咖啡馆买牵引绳 32元").category, "pets");
+  assert.equal(parseNaturalExpense("在宠物咖啡馆交停车费 10元").category, "transport");
 });
 
 test("supermarket bread stays groceries and receipt addresses do not describe the purchase", () => {

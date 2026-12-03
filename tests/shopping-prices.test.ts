@@ -115,3 +115,17 @@ test("rejecting a named configuration still allows the compatible version if no 
   assert.equal(replacement.kind, "model");
   if (replacement.kind === "model") assert.deepEqual(replacement.prices.map(({ item }) => item), ["AirPods Pro 3"]);
 });
+
+test("an explicitly rejected catalog configuration is never offered as a fallback", () => {
+  for (const prompt of [
+    "不要米家扫拖机器人5 Pro 自动排水版，也不要米家扫拖机器人5 Pro 水箱版",
+    "不要米家扫拖机器人5 Pro 自动排水版，也不要水箱版",
+    "米家扫拖机器人5 Pro 不要水箱版",
+    "想买扫地机器人，不要水箱版",
+    "不要米家扫拖机器人5 Pro 自动排水版，想买石头 G20 水箱版",
+  ]) assert.equal(lookupShoppingPrices(prompt).kind, "missing", prompt);
+  const base = lookupShoppingPrices("不要米家扫拖机器人5 Pro 水箱版，改买米家扫拖机器人5 水箱版");
+  assert.equal(base.kind, "model");
+  if (base.kind === "model") assert.deepEqual(base.prices.map(({ spec, cents }) => [spec, cents]), [["水箱版", 244900]]);
+  assert.equal(lookupShoppingPrices("不要石头 G20 水箱版，想买米家扫拖机器人5 Pro 水箱版").kind, "model");
+});

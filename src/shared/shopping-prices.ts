@@ -66,11 +66,12 @@ function matchesAlias(input: string, alias: string) {
   return false;
 }
 
-function priceOptions(product: Product, requestedStorage?: string, examples = false): ShoppingPrice[] {
+function priceOptions(product: Product, requestedStorage?: string, examples = false, excludedSpecs: readonly RegExp[] = []): ShoppingPrice[] {
   const options = requestedStorage && ["phone", "laptop", "tablet"].includes(product.category)
     ? product.options.filter(({ storage }) => storage === requestedStorage)
     : product.options;
-  return (examples ? options.slice(0, 1) : options).map(({ spec, yuan }) => ({
+  const eligible = options.filter(({ spec }) => !excludedSpecs.some((excluded) => excluded.test(spec)));
+  return (examples ? eligible.slice(0, 1) : eligible).map(({ spec, yuan }) => ({
     item: product.name,
     spec,
     cents: Math.round(yuan * 100),
@@ -86,17 +87,20 @@ export type ShoppingPriceResult =
 
 const drainage = /(?:自动[上下排]水|上下水|[上下排]水版)(?:版|款)?/;
 const alternateConfigurations = [
-  { category: "vacuum", excluded: drainage },
-  { category: "chair", excluded: /带扶手(?:版|款)?/ },
+  { excluded: drainage, catalogSpec: /水箱(?:版|款)/ },
+  { excluded: /带扶手(?:版|款)?/, catalogSpec: /无扶手(?:版|款)?/ },
 ];
 const chargingCase = /充电盒/;
 const bundleParts = /充电盒|单耳|耳机裸机/;
 const extras = new RegExp("(?:保护|手机|耳机)壳|保护套|钢化膜|充电[器线]|(?:手机)?支架|滤芯|配件|耗材|带扶手|" + drainage.source);
 const unsupportedSpec = new RegExp(extras.source + "|二手|翻新|官换|" + bundleParts.source);
-const excludedSpec = new RegExp(
-  "(?:不想要|不需要|不考虑|不要|不带|不用|不含|不买|不选|排除)\\s*(?:带|买|选)?\\s*(?:" + extras.source + "|扶手)(?:版|款)?",
-  "g",
-);
+const negation = /不想要|不需要|不考虑|不要|不带|不用|不含|不买|不选|排除/;
+const afterNegation = "(?:" + negation.source + ")\\s*(?:带|买|选)?\\s*";
+const excludedSpec = new RegExp(afterNegation + "(?:" + extras.source + "|扶手)(?:版|款)?", "g");
+const inlineExclusions = alternateConfigurations.map(({ catalogSpec }) => ({
+  catalogSpec,
+  text: new RegExp(afterNegation + "(?:" + catalogSpec.source + ")", "g"),
+}));
 
 const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
 const variantAfterStorage = /^\s*(?:pro(?:\s*max)?|max|plus|ultra|mini|air|lite|se|e)(?![a-z0-9])/;
@@ -111,20 +115,37 @@ function matchingProducts(input: string) {
 
 function requestedProductText(prompt: string) {
   const rejectedProduct = /^(?:(?:我(?:们)?)\s*)?(?:(?:但(?:是)?|并|也)\s*)?(?:不(?:要|想要|考虑|选|(?:想|打算)?买)|排除)/;
-  const configurationOrPrice = /^(?:(?:只?(?:想要|想买|要|买|选|看|查))?(?:水箱版|无扶手(?:版)?)\s*)?(?:的?(?:多少钱|价格|报价))?$/;
+  const configurationOrPrice = /^(?:只?(?:想要|想买|要|买|选|看|查))?\s*(.*?)\s*(?:的?(?:多少钱|价格|报价))?$/;
+  const isOnlyConfiguration = (clause: string, spec: RegExp) => {
+    const configuration = configurationOrPrice.exec(clause)?.[1];
+    return configuration !== undefined && (!configuration || spec.exec(configuration)?.[0] === configuration);
+  };
   const wanted: string[] = [];
-  const variantOnly: string[] = [];
+  const variantOnly: { text: string; catalogSpec: RegExp }[] = [];
   const withoutCase = new Set<Product>();
+  const excludedOptions: { named: Product[]; spec: RegExp }[] = [];
   for (const part of prompt.normalize("NFKC").toLowerCase().split(/[,。;!?、\n]+|而是|改买/)) {
     const clause = part.trim();
     if (!clause) continue;
     const excluded = rejectedProduct.exec(clause);
+    const named = matchingProducts(clause);
     if (!excluded) {
-      wanted.push(clause);
+      let remaining = clause;
+      for (const { catalogSpec, text } of inlineExclusions) {
+        const cleaned = remaining.replace(text, " ").trim();
+        if (cleaned !== remaining) excludedOptions.push({ named, spec: catalogSpec });
+        remaining = cleaned;
+      }
+      if (remaining) wanted.push(remaining);
       continue;
     }
     const detail = clause.slice(excluded[0].length).trim();
-    const named = matchingProducts(detail);
+    const rejectedConfiguration = alternateConfigurations.find(({ catalogSpec }) => catalogSpec.test(detail));
+    if (rejectedConfiguration) {
+      const spec = rejectedConfiguration.catalogSpec;
+      if (named.length || isOnlyConfiguration(detail, spec)) excludedOptions.push({ named, spec });
+      continue;
+    }
     if (!named.length) {
       wanted.push(clause);
       continue;
@@ -135,16 +156,20 @@ function requestedProductText(prompt: string) {
       continue;
     }
     // Declining an optional configuration can leave the same model as the intended purchase.
-    const alternate = alternateConfigurations.find(({ category, excluded }) =>
-      named.some((product) => product.category === category) && excluded.test(detail));
-    if (alternate) variantOnly.push(detail.replace(alternate.excluded, " "));
+    const alternate = alternateConfigurations.find(({ catalogSpec, excluded }) =>
+      excluded.test(detail) && named.some(({ options }) => options.some(({ spec }) => catalogSpec.test(spec))));
+    if (alternate) variantOnly.push({ text: detail.replace(alternate.excluded, " "), catalogSpec: alternate.catalogSpec });
   }
-  const text = variantOnly.length === 1 && wanted.every((clause) => configurationOrPrice.test(clause)) ? variantOnly[0] : wanted.join(", ");
-  return { text, withoutCase };
+  const [alternate] = variantOnly;
+  const useAlternate = variantOnly.length === 1 && wanted.every((clause) => isOnlyConfiguration(clause, alternate.catalogSpec));
+  const text = useAlternate ? alternate.text : wanted.join(", ");
+  const specsExcludedFor = (product: Product) => excludedOptions.filter(({ named }) => !named.length || named.includes(product))
+    .map(({ spec }) => spec);
+  return { text, withoutCase, specsExcludedFor };
 }
 
 export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
-  const { text, withoutCase } = requestedProductText(prompt);
+  const { text, withoutCase, specsExcludedFor } = requestedProductText(prompt);
   const input = text.replace(excludedSpec, " ").trim();
   if (!input || unsupportedSpec.test(input)) return { kind: "missing" };
   const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
@@ -152,8 +177,8 @@ export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   if (matches.length) {
     if (storage.length > 1) return { kind: "missing" };
     const prices = matches.filter((product) => !withoutCase.has(product))
-      .flatMap((product) => priceOptions(product, storage[0])).slice(0, 4);
-    return prices.length ? { kind: "model", label: matches.length === 1 ? matches[0].name : "匹配到多个商品", prices } : { kind: "missing" };
+      .flatMap((product) => priceOptions(product, storage[0], false, specsExcludedFor(product))).slice(0, 4);
+    return prices.length ? { kind: "model", label: prices.every(({ item }) => item === prices[0].item) ? prices[0].item : "匹配到多个商品", prices } : { kind: "missing" };
   }
   const shortName = compact(input
     .replace(/^(?:我)?(?:最近|现在)?(?:(?:想要?|准备|打算|计划)(?:买|选|换|入手)?|买|换|入手)?\s*/, "")
@@ -165,6 +190,6 @@ export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
     ?? categories.find(({ aliases }) => aliases.includes(withoutClassifier));
   if (!category) return { kind: "missing" };
   const prices = products.filter((product) => product.category === category.id && !withoutCase.has(product))
-    .slice(0, 3).flatMap((product) => priceOptions(product, undefined, true));
+    .flatMap((product) => priceOptions(product, undefined, true, specsExcludedFor(product))).slice(0, 3);
   return prices.length ? { kind: "category", label: category.label, prices } : { kind: "missing" };
 }

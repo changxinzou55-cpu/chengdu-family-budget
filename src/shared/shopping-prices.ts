@@ -86,7 +86,13 @@ export type ShoppingPriceResult =
 
 export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   const input = prompt.normalize("NFKC").trim().toLowerCase();
-  if (!input || /二手|翻新|官换|保护壳|手机壳|耳机壳|保护套|钢化膜|充电器|充电线|配件|耗材|上下水|自动上水|带扶手|无线充电盒/.test(input)) return { kind: "missing" };
+  const requested = input.replace(/(?:不带|不要|不需要)\s*扶手/g, " ");
+  const unsupportedCondition = /二手|翻新|官换/;
+  const unsupportedItem = /(?:保护|手机|耳机)壳|保护套|钢化膜|充电[器线盒]|支架|滤芯|配件|耗材/;
+  const unsupportedOption = /上下水|自动[上下排]水|[上下排]水版|带扶手/;
+  if (!input || unsupportedCondition.test(requested) || unsupportedItem.test(requested) || unsupportedOption.test(requested)) {
+    return { kind: "missing" };
+  }
   const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
   const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
   const modelInput = compact(input.replace(storagePattern, " "));

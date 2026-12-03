@@ -37,3 +37,12 @@ test("unverified models, incompatible configurations and secondhand items don't 
     assert.equal(lookupShoppingPrices(prompt).kind, "missing", prompt);
   }
 });
+
+test("an accessory or excluded version never receives the price of the stocked product", () => {
+  assert.equal(lookupShoppingPrices("iPhone 17 手机支架").kind, "missing");
+  assert.equal(lookupShoppingPrices("米家扫拖机器人5 Pro 自动排水版").kind, "missing");
+  assert.equal(lookupShoppingPrices("宜家 FLINTAN 带扶手").kind, "missing");
+  const armless = lookupShoppingPrices("宜家 FLINTAN 不带扶手");
+  assert.equal(armless.kind, "model");
+  if (armless.kind === "model") assert.deepEqual(armless.prices.map(({ cents }) => cents), [39900]);
+});

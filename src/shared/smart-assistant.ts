@@ -135,12 +135,13 @@ export function classifyExpenseText(text: string): {
     }
   }
   if (!best) {
+    if (groceryMerchants[0]) {
+      return { category: "groceries", matchedKeyword: groceryMerchants[0], confidence: "medium" };
+    }
     if (withoutPetCafe !== normalized) {
       return { category: "dining", matchedKeyword: "咖啡", confidence: "medium" };
     }
-    return groceryMerchants[0]
-      ? { category: "groceries", matchedKeyword: groceryMerchants[0], confidence: "medium" }
-      : { category: "other", matchedKeyword: null, confidence: "low" };
+    return { category: "other", matchedKeyword: null, confidence: "low" };
   }
   return {
     category: best.category,

@@ -62,6 +62,7 @@ test("quick entry treats pet-friendly cafés as venues while keeping actual pet 
   assert.equal(parseNaturalExpense("在宠物咖啡馆买逗猫棒 32元").category, "pets");
   assert.equal(parseNaturalExpense("在宠物咖啡馆买牵引绳 32元").category, "pets");
   assert.equal(parseNaturalExpense("在宠物咖啡馆交停车费 10元").category, "transport");
+  assert.equal(parseNaturalExpense("宠物咖啡馆隔壁的永辉超市买面包 18元").category, "groceries");
 });
 
 test("supermarket bread stays groceries and receipt addresses do not describe the purchase", () => {

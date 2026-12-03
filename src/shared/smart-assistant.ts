@@ -24,14 +24,13 @@ type KeywordRule = {
 const KEYWORD_RULES: readonly KeywordRule[] = [
   { category: "housing", keywords: ["房租", "房贷", "租金", "住房贷款", "租房押金"] },
   { category: "clothing", keywords: ["服装", "衣服", "羽绒服", "运动鞋", "裤子", "外套", "童装", "鞋包"] },
-  { category: "electronics", keywords: ["手机壳", "笔记本电脑", "平板电脑", "电脑", "耳机", "显示器", "数码", "电饭煲", "洗衣机", "冰箱", "空调", "iPhone"] },
   { category: "education", keywords: ["学费", "培训费", "补习班", "兴趣班", "教辅", "教材", "课本", "文具", "书店", "网课"] },
   { category: "childcare", keywords: ["母婴", "尿不湿", "纸尿裤", "奶粉", "婴儿车", "托育"] },
   { category: "pets", keywords: ["宠物", "猫粮", "狗粮", "猫砂", "宠物医院"] },
   { category: "insurance", keywords: ["商业保险", "车险", "重疾险", "医疗险", "寿险", "保费"] },
   { category: "entertainment", keywords: ["电影票", "看电影", "电影院", "游戏充值", "演唱会", "桌游", "视频会员", "健身房"] },
   { category: "travel", keywords: ["旅游", "旅行团", "酒店", "民宿", "景区门票", "度假"] },
-  { category: "gifts", keywords: ["礼金", "红包", "份子钱", "礼物", "伴手礼", "随礼"] },
+  { category: "gifts", keywords: ["礼金", "发红包", "生日红包", "过年红包", "份子钱", "礼物", "伴手礼", "随礼"] },
   {
     category: "groceries",
     keywords: [
@@ -69,6 +68,7 @@ const KEYWORD_RULES: readonly KeywordRule[] = [
       "物业费", "物管费", "垃圾费", "水电气", "水电", "通信", "手机费",
     ],
   },
+  { category: "electronics", keywords: ["手机壳", "笔记本电脑", "平板电脑", "电脑", "耳机", "显示器", "数码", "电饭煲", "洗衣机", "冰箱", "空调", "iPhone"] },
   {
     category: "medical",
     keywords: [

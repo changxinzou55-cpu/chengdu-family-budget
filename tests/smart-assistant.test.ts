@@ -41,6 +41,13 @@ test("extractReceiptDate and extractReceiptMerchant parse OCR text safely", () =
   assert.equal(extractReceiptDate("2026-02-31"), null);
 });
 
+test("quick entry distinguishes utility bills and grocery discounts from goods and gifts", () => {
+  assert.equal(parseNaturalExpense("交空调电费 180").category, "utilities");
+  assert.equal(parseNaturalExpense("用红包买鸡蛋 18").category, "groceries");
+  assert.equal(parseNaturalExpense("买空调 2600").category, "electronics");
+  assert.equal(parseNaturalExpense("给侄女发红包 200").category, "gifts");
+});
+
 test("parseNaturalExpense extracts amount, date, merchant, and category from Chinese sentences", () => {
   const r1 = parseNaturalExpense("在红旗连锁买菜花了68.5元", "2026-12-01");
   assert.equal(r1.amountCents, 6850);

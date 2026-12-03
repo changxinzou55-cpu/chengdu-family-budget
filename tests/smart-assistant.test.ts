@@ -125,4 +125,15 @@ test("analyzeSpendingInsights predicts pace and flags over-budget categories", (
   assert.ok(insights.projectedCents !== null && insights.projectedCents > 500000);
   assert.ok(insights.items.some((item) => item.id === "cat-over"));
   assert.ok(insights.items.some((item) => item.id === "chengdu-basket"));
+
+  const legacyAllocation = { ...createEmptyCategoryTotals(), groceries: 100 };
+  const zeroBudgetCategory = analyzeSpendingInsights({
+    month: "2026-12",
+    today: "2026-12-10",
+    dashboard: { ...dashboard, totalCents: 8000, categoryTotals: { ...createEmptyCategoryTotals(), pets: 8000 } },
+    household: { ...household, allocations: legacyAllocation },
+    expenses: [],
+  });
+  assert.equal(zeroBudgetCategory.items.find((item) => item.id === "cat-over")?.title, "「宠物开销」已超出分类预算 ¥80");
+  assert.equal(zeroBudgetCategory.items.some((item) => item.id === "cat-top"), false);
 });

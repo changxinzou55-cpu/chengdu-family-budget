@@ -405,7 +405,7 @@ export function analyzeSpendingInsights(params: {
   if (categoryTotals) {
     const overCategories = CATEGORIES
       .map(({ id, label }) => ({ id, label, spent: categoryTotals[id] ?? 0, share: shares[id] ?? 0 }))
-      .filter((item) => item.share > 0 && item.spent > item.share)
+      .filter((item) => item.spent > item.share)
       .sort((a, b) => (b.spent - b.share) - (a.spent - a.share));
 
     if (overCategories.length > 0) {
@@ -414,7 +414,9 @@ export function analyzeSpendingInsights(params: {
         id: "cat-over",
         tone: "warn",
         title: `「${top.label}」已超出分类预算 ${formatMoney(top.spent - top.share)}`,
-        detail: `该分类已花 ${formatMoney(top.spent)}（分配额度 ${formatMoney(top.share)}），建议在预算页微调比例或放缓该项消费。`,
+        detail: top.share === 0
+          ? `该分类已花 ${formatMoney(top.spent)}，目前没有分配预算。可在预算页为它设置额度。`
+          : `该分类已花 ${formatMoney(top.spent)}（分配额度 ${formatMoney(top.share)}），建议在预算页微调比例或放缓该项消费。`,
       });
     } else {
       const topSpent = CATEGORIES

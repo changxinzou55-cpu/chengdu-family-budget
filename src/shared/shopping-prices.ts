@@ -65,7 +65,7 @@ function aliasSpans(input: string, alias: string) {
 }
 
 // A capacity, screen size, or furniture dimension is a constraint on the price, not part of the model name.
-const measurePattern = /(?<![\d.])(?:(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)(?:\s*(?:厘米|cm))?|(\d+(?:\.\d+)?)\s*(英寸|寸|厘米|cm(?![a-z])|升|l(?![a-z])|公斤|千克|kg(?![a-z])|匹))(?![\d.])/gi;
+const measurePattern = /(?<![\d.])(?:(\d+(?:\.\d+)?)(?:\s*(?:厘米|cm))?\s*[x×*]\s*(\d+(?:\.\d+)?)(?:\s*(?:厘米|cm))?|(\d+(?:\.\d+)?)\s*(英寸|寸|厘米|cm(?![a-z])|升|l(?![a-z])|公斤|千克|kg(?![a-z])|匹))(?![\d.])/gi;
 const measureUnits: Record<string, string> = { 英寸: "in", 寸: "in", 厘米: "cm", 升: "l", 公斤: "kg", 千克: "kg" };
 const measurements = (input: string) => Array.from(input.matchAll(measurePattern), ([, width, length, amount, unit]) =>
   width ? Number(width) + "x" + Number(length) : Number(amount) + (measureUnits[unit.toLowerCase()] ?? unit.toLowerCase()));

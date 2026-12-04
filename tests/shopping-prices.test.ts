@@ -86,6 +86,8 @@ test("common new shopping prompts return verified examples and match requested m
     ["请问 5 升空气炸锅一般多少钱呀？", 19900, "www.xiaomiyoupin.com"],
     ["我想买一台55寸电视", 164900, "www.xiaomiyoupin.com"],
     ["想买一张150×200厘米床垫", 179900, "www.ikea.cn"],
+    ["想买一张150厘米×200厘米床垫", 179900, "www.ikea.cn"],
+    ["150 cm x 200 cm 床垫", 179900, "www.ikea.cn"],
     ["宝宝餐椅", 9999, "www.ikea.cn"],
     ["猫抓板", 3999, "www.ikea.cn"],
   ] as const) {

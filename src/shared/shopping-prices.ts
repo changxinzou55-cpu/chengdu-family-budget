@@ -187,7 +187,9 @@ function requestedProductText(prompt: string) {
 
 export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   const { text, withoutCase, specsExcludedFor } = requestedProductText(prompt);
-  const input = text.replace(excludedSpec, " ").trim();
+  const input = text.replace(excludedSpec, " ")
+    .replace(/[,，\s]*预算\s*(?:[¥￥]|rmb)?\s*\d+(?:\.\d+)?\s*(?:[k千万元]|块钱?)?(?![a-z\d.])\s*(?:元|块钱?)?\s*(?:左右|以内|以下)?/g, " ")
+    .trim();
   if (!input || unsupportedSpec.test(input)) return { kind: "missing" };
   const matches = matchingProducts(input);
   if (matches.length) {

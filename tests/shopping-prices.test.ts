@@ -108,6 +108,7 @@ test("the expanded catalog returns the matching model and does not substitute an
     ["REDMI 显示器 G27Q 240Hz 2026", 86900],
     ["宜家米克书桌105x50cm", 69900],
     ["Apple Watch SE 3 蜂窝版", 239900],
+    ["iPhone 17 512GB，预算8k", 879900],
   ] as const) {
     const result = lookupShoppingPrices(prompt);
     assert.equal(result.kind, "model", prompt);
@@ -116,6 +117,7 @@ test("the expanded catalog returns the matching model and does not substitute an
   for (const prompt of ["米家空气炸锅N1 6.5L", "空气炸锅 4L", "65寸电视", "宜家米克书桌 120×60", "未知品牌 XYZ 电饭煲", "壁挂空调 3匹"]) {
     assert.equal(lookupShoppingPrices(prompt).kind, "missing", prompt);
   }
+  assert.equal(lookupShoppingPrices("55寸8K电视").kind, "missing");
 });
 
 test("every category available to browse leads to actual examples with a source", () => {

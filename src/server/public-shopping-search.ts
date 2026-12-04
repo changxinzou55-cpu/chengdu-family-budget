@@ -9,6 +9,7 @@ const automaticDispensing = /洗衣液\s*(?:(?:自动|智能|精准)\s*)?投放|
 const detergentPackaging = /补充装|补充包|替换装|袋装|瓶装|洗衣机专用/;
 const packageSize = /\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z])|瓶|袋|盒)/i;
 const dispenserCompartment = /(?:投放|储液|洗衣液)(?:盒|仓|槽)/;
+const builtInDispenser = /(?:内置|配备|搭载|自带|带有?)\s*(?:洗衣液\s*)?(?:(?:自动|智能|精准)\s*)?$/;
 const washerLoad = /(?<![\d.])\d+(?:\.\d+)?kg(?![a-z])[^,，;；。]{0,24}洗衣机|洗衣机\s*\d+(?:\.\d+)?kg(?![a-z])/;
 const washerPart = /替换|更换|配件|拆机|单卖|洗衣机通用/;
 // Commas can split a model description. A complete audience phrase ends at the comma.
@@ -48,10 +49,15 @@ function isLaundryDetergentListing(title: string): boolean {
 
 function isWasherAccessory(title: string, query: string): boolean {
   if (washerCleaner.test(title)) return !washerCleaner.test(query);
-  if (dispenserCompartment.test(title)) {
+  const dispenserIndex = title.search(dispenserCompartment);
+  if (dispenserIndex !== -1) {
     if (detergentPackaging.test(title) && laundryDetergent.test(title)) return !laundryDetergent.test(query);
     if (dispenserCompartment.test(query)) return false;
-    return !washerLoad.test(title) || washerPart.test(title) ||
+    const beforeDispenser = title.slice(0, dispenserIndex);
+    // When a title leads with a dispenser, a later washer spec can describe the model it fits.
+    const describesWasher = washerLoad.test(beforeDispenser) ||
+      (builtInDispenser.test(beforeDispenser) && washerLoad.test(title));
+    return !describesWasher || washerPart.test(title) ||
       Array.from(title.matchAll(compatibilityTarget)).some((match) => match[1] === "洗衣机");
   }
   return isLaundryDetergentListing(title) && !laundryDetergent.test(query);

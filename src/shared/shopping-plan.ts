@@ -15,6 +15,16 @@ function nonNegativeMoney(value: string) {
   return /^0+(?:\.0{1,2})?$/.test(clean) ? 0 : moneyToCents(clean);
 }
 
+export function shoppingSearchTerms(prompt: string): string {
+  return prompt.normalize("NFKC").trim()
+    .split(/[,，。;；\s]*(?:我的?)?(?:预算|月到手收入|月收入|工资|月开销|已攒|预留)\s*(?:[:为是]|\d|[¥￥])/, 1)[0]
+    .replace(/^(?:请问\s*)/, "")
+    .replace(/^(?:(?:我(?:们)?\s*)?(?:最近|现在)?\s*(?:想要?|准备|打算|计划)\s*(?:给家里\s*)?(?:添置|买|选|换|入手)?|(?:我(?:们)?\s*)?(?:买|入手|查一下))\s*(?:一[个台部副把双款只盏张套件口]|个)?\s*/, "")
+    .replace(/[,，。!?？\s]*(?:一般|通常|大概|大约)?\s*(?:要)?(?:多少钱|什么价(?:格)?|预算多少|贵不贵|怎么卖)(?:啊|呀|呢)?[。!?？\s]*$/, "")
+    .replace(/[,，。!?？\s]+$/, "")
+    .trim();
+}
+
 export function taobaoSearchUrl(item: string): string | null {
   const query = item.trim();
   if (!query) return null;

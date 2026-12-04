@@ -13,6 +13,9 @@ import {
   type Category,
   type Household,
 } from "../shared/domain";
+import { shoppingSearchTerms } from "../shared/shopping-plan";
+import type { OnlinePriceResult } from "../shared/shopping-prices";
+import { createTaobaoSearch, type TaobaoSearch } from "./taobao-search";
 
 type HouseholdRow = {
   id: string;
@@ -215,9 +218,10 @@ function csvCell(value: unknown): string {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-export function createApp(database: Database.Database) {
+export function createApp(database: Database.Database, searchTaobao: TaobaoSearch | null = createTaobaoSearch(process.env)) {
   const app = express();
   const rateBuckets = new Map<string, number[]>();
+  const shoppingRateBuckets = new Map<string, number[]>();
   app.disable("x-powered-by");
   if (process.env.TRUST_PROXY) app.set("trust proxy", process.env.TRUST_PROXY === "true" ? true : process.env.TRUST_PROXY);
   const requireHttps = process.env.REQUIRE_HTTPS === "true";
@@ -309,6 +313,26 @@ export function createApp(database: Database.Database) {
   });
 
   app.use("/api", requireHousehold(database, rateBuckets));
+
+  app.post("/api/shopping-prices", async (request, response: Response<OnlinePriceResult>) => {
+    const prompt = textField(request.body?.query, "商品名称", 180);
+    const query = shoppingSearchTerms(prompt);
+    if (!query) throw new ApiError(400, "请输入需要查询的商品名称");
+    if (!searchTaobao) {
+      response.json({ status: "disabled" });
+      return;
+    }
+    const household = (request as HouseholdRequest).household!;
+    if (!allowAttempt(shoppingRateBuckets, household.id, 20, 60_000) ||
+        !allowAttempt(shoppingRateBuckets, "all", 60, 60_000)) {
+      throw new ApiError(429, "查价太频繁，请稍后再试", "RATE_LIMITED");
+    }
+    try {
+      response.json({ status: "ok", prices: await searchTaobao(query) });
+    } catch {
+      response.status(502).json({ status: "unavailable" });
+    }
+  });
 
   app.get("/api/household", (request, response, next) => {
     try {

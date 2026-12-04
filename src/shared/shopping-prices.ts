@@ -9,6 +9,10 @@ export type ShoppingPrice = {
   date: string;
 };
 
+export type OnlinePriceResult =
+  | { status: "ok"; prices: ShoppingPrice[] }
+  | { status: "disabled" | "unavailable" };
+
 const checkedOn = "2026-12-03";
 const appleStore = "https://www.apple.com.cn/shop/";
 const iphone17Launch = "https://www.apple.com.cn/newsroom/2025/09/apple-unveils-iphone-17-pro-and-iphone-17-pro-max-cn/";

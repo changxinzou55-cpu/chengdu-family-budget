@@ -7,14 +7,15 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { createApp } from "../src/server/app";
 import { openDatabase } from "../src/server/database";
+import { createTaobaoSearch, type TaobaoSearch } from "../src/server/taobao-search";
 
 type Environment = { baseUrl: string; database: Database.Database; server: Server; directory: string };
 const environments: Environment[] = [];
 
-async function environment(database?: Database.Database): Promise<Environment> {
+async function environment(database?: Database.Database, searchTaobao: TaobaoSearch | null = null): Promise<Environment> {
   const directory = await mkdtemp(path.join(os.tmpdir(), "chengdu-family-budget-"));
   const db = database ?? openDatabase(path.join(directory, "ledger.sqlite"));
-  const server = createServer(createApp(db));
+  const server = createServer(createApp(db, searchTaobao));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
@@ -59,6 +60,77 @@ function auth(code: string, body?: unknown): RequestInit {
 
 const validExpense = (overrides: Record<string, unknown> = {}) => ({
   amount: "12.34", category: "groceries", memberName: "我", merchant: "菜市场", note: "", date: "2024-02-29", ...overrides,
+});
+
+test("automatic Taobao search sends only the product terms and returns sourced listing prices", async () => {
+  const appSecret = "test-only-signing-key";
+  let upstreamCalls = 0;
+  const appSearch = createTaobaoSearch({
+    TAOBAO_APP_KEY: "test-app", TAOBAO_APP_SECRET: appSecret, TAOBAO_ADZONE_ID: "1234567",
+  }, async (url, init) => {
+    upstreamCalls++;
+    assert.equal(url, "https://eco.taobao.com/router/rest");
+    assert.equal(init?.method, "POST");
+    assert.equal(init?.redirect, "error");
+    assert.ok(init?.body instanceof URLSearchParams);
+    assert.deepEqual([...init.body.keys()].sort(), [
+      "adzone_id", "app_key", "format", "method", "page_size", "q", "sign", "sign_method", "sort", "timestamp", "v",
+    ]);
+    assert.equal(init.body.get("method"), "taobao.tbk.dg.material.optional.upgrade");
+    assert.match(init.body.get("sign") ?? "", /^[A-F0-9]{32}$/);
+    assert.equal(init.body.get("q"), upstreamCalls === 1 ? "石头 G20" : "换气扇");
+    if (upstreamCalls === 2) return Response.json({ error_response: { msg: "provider failure" } });
+
+    const row = {
+      item_id: "fixture-item",
+      item_basic_info: { title: "石头 G20 扫地机器人", shop_title: "示例旗舰店" },
+      price_promotion_info: { zk_final_price: "2599.90", final_promotion_price: "1999" },
+      publish_info: { click_url: "//detail.tmall.com/item.htm?id=123" },
+    };
+    return Response.json({
+      tbk_dg_material_optional_upgrade_response: {
+        total_results: 4, result_list: { map_data: [row, row,
+          { ...row, item_id: "bad-url", publish_info: { click_url: "https://detail.tmall.com.example.com/item.htm?id=123" } },
+          { ...row, item_id: "missing-price", price_promotion_info: { reserve_price: "5999" } },
+        ] },
+      },
+    });
+  });
+  assert.ok(appSearch);
+  const env = await environment(undefined, appSearch);
+  const route = "/api/shopping-prices";
+  const anonymous = await jsonRequest(env, route, { ...auth("", { query: "石头 G20" }), method: "POST" });
+  assert.equal(anonymous.response.status, 401);
+  const { accessCode } = await createHousehold(env);
+  const invalid = await jsonRequest(env, route, { ...auth(accessCode, { query: "预算 5000" }), method: "POST" });
+  assert.equal(invalid.response.status, 400);
+  assert.equal(upstreamCalls, 0);
+
+  const request = { query: "我想买石头 G20，多少钱？月收入8000", income: 8000 };
+  const found = await jsonRequest(env, route, { ...auth(accessCode, request), method: "POST" });
+  assert.equal(found.response.status, 200);
+  assert.equal(found.response.headers.get("Cache-Control"), "no-store");
+  assert.equal(found.payload.status, "ok");
+  assert.equal(found.payload.prices.length, 1);
+  const [price] = found.payload.prices;
+  assert.deepEqual(price, {
+    item: "石头 G20 扫地机器人", spec: "商品折扣价 · 示例旗舰店", cents: 259990,
+    source: "淘宝联盟 · 商品链接", url: "https://detail.tmall.com/item.htm?id=123", date: price.date,
+  });
+  assert.match(price.date, /^\d{4}-\d{2}-\d{2}$/);
+  const unavailable = await jsonRequest(env, route, { ...auth(accessCode, { query: "换气扇" }), method: "POST" });
+  assert.equal(unavailable.response.status, 502);
+  assert.deepEqual(unavailable.payload, { status: "unavailable" });
+  assert.equal(upstreamCalls, 2);
+});
+
+test("returns an explicit disabled state when Taobao credentials are absent", async () => {
+  assert.equal(createTaobaoSearch({ TAOBAO_APP_KEY: "test-app" }), null);
+  const env = await environment();
+  const { accessCode } = await createHousehold(env);
+  const result = await jsonRequest(env, "/api/shopping-prices", { ...auth(accessCode, { query: "空气炸锅" }), method: "POST" });
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(result.payload, { status: "disabled" });
 });
 
 test("creates, joins and hashes a household access code", async () => {

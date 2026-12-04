@@ -21,6 +21,7 @@ import {
   type Household,
 } from "../shared/domain";
 import { parseReceiptAmount } from "../shared/receipt-parser";
+import type { OnlinePriceResult } from "../shared/shopping-prices";
 import { ScanTaskController, type ScanTaskToken } from "../shared/scan-task";
 import {
   BUDGET_PRESETS,
@@ -192,6 +193,8 @@ function App() {
     const { dashboard } = await api<{ dashboard: Dashboard }>(`/api/dashboard?month=${encodeURIComponent(referenceMonth)}`, code, { signal });
     return dashboard;
   }, [code]);
+  const searchShoppingPrices = useCallback((query: string, signal: AbortSignal) =>
+    api<OnlinePriceResult>("/api/shopping-prices", code, { method: "POST", body: JSON.stringify({ query }), signal }), [code]);
 
   const load = useCallback(async () => {
     if (!code) return;
@@ -306,7 +309,7 @@ function App() {
             if (expenseMonth !== month) setNotice({ kind: "success", text: `已记入 ${expenseMonth} 月；当前仍显示 ${month} 月。` });
           }} onManual={() => setExpenseDraft(blankDraft(household))} />}
           {page === "budget" && <BudgetPage month={month} household={household} dashboard={dashboard} expenses={expenses} onSaveBudget={async (amount) => { await api(`/api/budgets/${month}`, code, { method: "PUT", body: JSON.stringify({ amount }) }); setNotice({ kind: "success", text: `${month} 月预算已更新` }); await reload(); }} onSaveHousehold={updateHousehold} />}
-          {page === "savings" && <ShoppingPlan key={household.id} loadReference={loadSavingsReference} />}
+          {page === "savings" && <ShoppingPlan key={household.id} loadReference={loadSavingsReference} searchOnline={searchShoppingPrices} />}
           {page === "family" && <FamilyPage household={household} onSave={updateHousehold} onRevealCode={() => setCodeDialog("reveal")} onRotateCode={async () => {
             const result = await api<{ accessCode: string }>("/api/household/rotate-code", code, { method: "POST" });
             localStorage.setItem("rongcheng-family-code", result.accessCode);

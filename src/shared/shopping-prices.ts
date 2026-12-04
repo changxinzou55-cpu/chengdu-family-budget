@@ -122,6 +122,7 @@ const modifierExclusion = new RegExp(afterNegation + "(" + measurePattern.source
 
 const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
 const variantAfterStorage = /^\s*(?:pro(?:\s*max)?|max|plus|ultra|mini|air|lite|se|e)(?![a-z0-9])/;
+const comparisonBreak = /对比|比较|和|与|\bvs\b/;
 
 function matchingProducts(input: string) {
   // A capacity can appear inside the model name, but must not join it to an adjacent amount.
@@ -153,7 +154,14 @@ function requestedProductText(prompt: string) {
     excludedOptions.push({ named, excludes: (spec) => size ? measurements(spec).includes(size) : spec.toLowerCase().includes(modifier) });
     return " ";
   }).trim();
-  for (const part of prompt.normalize("NFKC").toLowerCase().split(/[,。;!?、\n]+|而是|改买/)) {
+  const parts = prompt.normalize("NFKC").toLowerCase().split(/[,。;!?、\n]+|而是|改买/);
+  const clauses = parts.flatMap((part) => {
+    if (rejectedProduct.test(part.trim())) return [part];
+    const segments = part.split(comparisonBreak);
+    const modelSegments = segments.filter((segment) => matchingProducts(segment).length > 0);
+    return modelSegments.length > 1 ? segments : [part];
+  });
+  for (const part of clauses) {
     const clause = part.trim();
     if (!clause) continue;
     const excluded = rejectedProduct.exec(clause);
@@ -207,7 +215,7 @@ export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   if (!input || unsupportedSpec.test(input)) return { kind: "missing" };
   const matches = matchingProducts(input);
   if (matches.length) {
-    const clauses = matches.length > 1 ? input.split(/[,、]|(?:对比|比较|和|与|\bvs\b)/)
+    const clauses = matches.length > 1 ? input.split(",")
       .map((text) => ({ text, models: matchingProducts(text) })) : [];
     const separatelyNamed = matches.every((product) => clauses.some(({ models }) => models.length === 1 && models[0] === product));
     const prices = matches.filter((product) => !withoutCase.has(product))

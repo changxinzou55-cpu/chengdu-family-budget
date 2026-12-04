@@ -203,3 +203,10 @@ test("comparison prompts can request different sizes for separately named models
   const swapped = lookupShoppingPrices("比较米家空气炸锅 N1 6.5L 和米家空气炸锅嫩烤版 5L");
   assert.equal(swapped.kind, "missing");
 });
+
+test("a rejected comparison size applies to the model that precedes it", () => {
+  const result = lookupShoppingPrices("米家空气炸锅嫩烤版不要5L 和米家空气炸锅N1 5L 对比");
+  assert.equal(result.kind, "model");
+  if (result.kind === "model") assert.deepEqual(result.prices.map(({ cents }) => cents), [19900, 44900]);
+  assert.equal(lookupShoppingPrices("不要 iPhone 16 和 iPhone 17").kind, "missing");
+});

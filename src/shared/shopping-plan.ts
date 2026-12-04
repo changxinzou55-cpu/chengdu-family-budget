@@ -15,9 +15,16 @@ function nonNegativeMoney(value: string) {
   return /^0+(?:\.0{1,2})?$/.test(clean) ? 0 : moneyToCents(clean);
 }
 
+const financialField = /(?:我(?:们)?的?)?(?:预算|月到手收入|到手收入|每月收入|月收入|月薪|薪水|薪资|工资|收入|月支出|月开销|每月开销|日常开销|开销|已存|已攒|存款|预留)/;
+const financialAmount = new RegExp(financialField.source +
+  String.raw`(?:\s*(?:[:为是有约]|大概|大约|不超过|最多|不到|只有))*\s*(?:[¥￥]|rmb)?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:[k千万元]|块钱?)?\s*(?:元|块钱?)?\s*(?:/\s*(?:月|年)|左右|以内|以下|以上)?`, "gi");
+
 export function shoppingSearchTerms(prompt: string): string {
   return prompt.normalize("NFKC").trim()
-    .replace(/(?:我(?:们)?的?)?(?:预算|月到手收入|到手收入|月收入|月薪|薪水|薪资|工资|收入|月支出|月开销|已攒|预留)\s*(?:[:为是有约]|大概|大约)?\s*(?:[¥￥]|rmb)?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s*(?:[kK千万元]|块钱?)?\s*(?:元|块钱?)?\s*(?:左右|以内|以下|以上)?/gi, " ")
+    .replace(financialAmount, " ")
+    .split(/[,。;!?、\n]+/)
+    .filter((clause) => !financialField.test(clause) && clause.trim())
+    .join(",")
     .replace(/^[,，。;；!?？\s]+/, "")
     .replace(/^(?:请问\s*)/, "")
     .replace(/^(?:(?:我(?:们)?\s*)?(?:最近|现在)?\s*(?:想要?|准备|打算|计划)\s*(?:给家里\s*)?(?:添置|买|选|换|入手)?|(?:我(?:们)?\s*)?(?:买|入手|查一下))\s*(?:一[个台部副把双款只盏张套件口]|个)?\s*/, "")

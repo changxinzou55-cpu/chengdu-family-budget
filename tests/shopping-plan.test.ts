@@ -51,5 +51,7 @@ test("removes financial amounts from the search term without dropping the produc
     ["预算2000元，米家空气炸锅 N1", "米家空气炸锅 N1"],
     ["我想买石头 G20，多少钱？月收入8000", "石头 G20"],
     ["月收入8000，预算2000元", ""],
+    ["日常开销：约2000元/月，保温杯；月薪是 8000 元/月", "保温杯"],
+    ["月薪大约八千元，保温杯", "保温杯"],
   ]) assert.equal(shoppingSearchTerms(prompt), terms, prompt);
 });

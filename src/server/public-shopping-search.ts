@@ -1,0 +1,76 @@
+import { chinaDate } from "../shared/domain";
+import type { ShoppingPrice } from "../shared/shopping-prices";
+
+const endpoint = "https://mcp.yuantoutao.com/mcp";
+const relatedProducts = /喷油壶|喷油瓶|杯垫|滤芯|保护壳|保护套|钢化膜|收纳包|硅油纸|烘焙纸|防尘罩|替换头|专用支架|遥控器|配件|食材|半成品|薯条|烤肠|鸡排|鸡块|牛肉丸/g;
+const units: Readonly<Record<string, string>> = { 升: "l", 公斤: "kg", 千克: "kg", 英寸: "in", 寸: "in", 厘米: "cm" };
+
+const record = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+
+function normalize(text: string) {
+  return text.normalize("NFKC").toLowerCase()
+    .replace(/(\d)\s*(升|公斤|千克|英寸|寸|厘米|ml|l|kg|cm|in)(?![a-z])/g, (_, digit: string, unit: string) => digit + (units[unit] ?? unit));
+}
+
+function productTerms(query: string) {
+  return normalize(query).match(/[a-z0-9]+(?:[.-][a-z0-9]+)*|\p{Script=Han}+|[\p{L}\p{N}]+/gu)?.map((term) =>
+    new RegExp((/^[a-z0-9]/.test(term) ? "(?<![a-z0-9.])" : "") +
+      term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + (/[a-z0-9]$/.test(term) ? "(?![a-z0-9])" : ""))) ?? [];
+}
+
+function detailUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.origin === "https://yuantoutao.com" && !url.username && !url.password &&
+      /^\/p\/tb\/[a-z0-9_-]+\/?$/i.test(url.pathname) ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function searchPublicShoppingPrices(query: string, fetcher: typeof fetch = fetch): Promise<ShoppingPrice[]> {
+  const terms = productTerms(query);
+  if (!terms.length) return [];
+  // The catalog handles short product names better than exact model and size queries.
+  const names = normalize(query).match(/\p{Script=Han}+/gu);
+  const catalogQuery = names?.length === 1 ? names[0] : query;
+  const response = await fetcher(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "shelf_search", arguments: { query: catalogQuery, platform: "tb", page_size: 20 } },
+    }),
+    redirect: "error",
+    signal: AbortSignal.timeout(8500),
+  });
+  if (!response.ok) throw new Error("Public price search was unavailable");
+  const payload = record(await response.json());
+  const result = record(payload?.result);
+  const items = record(result?.structuredContent)?.items;
+  if (!Array.isArray(items) || result?.isError || payload?.error) throw new Error("Public price search did not return a list");
+
+  const prices = new Map<string, ShoppingPrice>();
+  for (const value of items) {
+    const row = record(value);
+    if (row?.platform !== "tb") continue;
+    const url = detailUrl(row.detail_url);
+    const item = typeof row?.title === "string" ? row.title.trim() : "";
+    const subtitle = typeof row?.subtitle === "string" ? row.subtitle.trim() : "";
+    const cents = row?.price_final;
+    const observed = typeof row?.synced_at === "string" ? Date.parse(row.synced_at) : NaN;
+    if (!url || !item || typeof cents !== "number" || !Number.isSafeInteger(cents) ||
+        cents <= 0 || cents > 100_000_000 || !Number.isFinite(observed)) continue;
+    const listing = normalize(item + " " + subtitle);
+    if (!terms.every((term) => term.test(listing)) ||
+        (item.match(relatedProducts) ?? []).some((product) => !query.includes(product))) continue;
+    prices.set(url, {
+      item: item.slice(0, 120), spec: "淘宝 · 目录参考价",
+      cents, source: "源头淘 · 商品详情", url, date: chinaDate(new Date(observed)),
+    });
+    if (prices.size === 4) break;
+  }
+  return [...prices.values()];
+}

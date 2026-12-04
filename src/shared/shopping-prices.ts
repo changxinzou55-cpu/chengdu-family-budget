@@ -11,7 +11,9 @@ export type ShoppingPrice = {
 
 export type OnlinePriceResult =
   | { status: "ok"; prices: ShoppingPrice[] }
-  | { status: "disabled" | "unavailable" };
+  | { status: "unavailable" };
+
+export type ShoppingPriceSearch = (query: string) => Promise<ShoppingPrice[]>;
 
 const checkedOn = "2026-12-03";
 const appleStore = "https://www.apple.com.cn/shop/";

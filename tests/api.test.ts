@@ -7,15 +7,17 @@ import path from "node:path";
 import Database from "better-sqlite3";
 import { createApp } from "../src/server/app";
 import { openDatabase } from "../src/server/database";
-import { createTaobaoSearch, type TaobaoSearch } from "../src/server/taobao-search";
+import { createTaobaoSearch } from "../src/server/taobao-search";
+import { searchPublicShoppingPrices } from "../src/server/public-shopping-search";
+import type { ShoppingPriceSearch } from "../src/shared/shopping-prices";
 
 type Environment = { baseUrl: string; database: Database.Database; server: Server; directory: string };
 const environments: Environment[] = [];
 
-async function environment(database?: Database.Database, searchTaobao: TaobaoSearch | null = null): Promise<Environment> {
+async function environment(database?: Database.Database, searchPrices?: ShoppingPriceSearch): Promise<Environment> {
   const directory = await mkdtemp(path.join(os.tmpdir(), "chengdu-family-budget-"));
   const db = database ?? openDatabase(path.join(directory, "ledger.sqlite"));
-  const server = createServer(createApp(db, searchTaobao));
+  const server = createServer(createApp(db, searchPrices));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
@@ -124,13 +126,39 @@ test("automatic Taobao search sends only the product terms and returns sourced l
   assert.equal(upstreamCalls, 2);
 });
 
-test("returns an explicit disabled state when Taobao credentials are absent", async () => {
+test("the public catalog returns matching CNY prices without credentials", async () => {
   assert.equal(createTaobaoSearch({ TAOBAO_APP_KEY: "test-app" }), null);
-  const env = await environment();
+  const publicSearch: ShoppingPriceSearch = (query) => searchPublicShoppingPrices(query, async (url, init) => {
+    assert.equal(url, "https://mcp.yuantoutao.com/mcp");
+    assert.ok(typeof init?.body === "string");
+    assert.equal(new Headers(init?.headers).get("Authorization"), null);
+    assert.deepEqual(JSON.parse(init.body), {
+      jsonrpc: "2.0", id: 1, method: "tools/call",
+      params: { name: "shelf_search", arguments: { query: "空气炸锅", platform: "tb", page_size: 20 } },
+    });
+    const match = {
+      platform: "tb", title: "空气炸锅白色 5L", price_final: 19999,
+      synced_at: "2026-12-03T18:02:00.000Z", detail_url: "https://yuantoutao.com/p/tb/fixture",
+    };
+    return Response.json({ result: { structuredContent: { items: [
+      { ...match, title: "空气炸锅 15L", detail_url: "https://yuantoutao.com/p/tb/other-size" },
+      { ...match, title: "喷油壶空气炸锅配件 5L", detail_url: "https://yuantoutao.com/p/tb/accessory" },
+      { ...match, title: "冷冻薯条空气炸锅食材 5L桶", detail_url: "https://yuantoutao.com/p/tb/food" },
+      { ...match, detail_url: "https://yuantoutao.com.example.com/p/tb/other-site" },
+      { ...match, price_final: "19999", detail_url: "https://yuantoutao.com/p/tb/invalid-price" },
+      match,
+    ] } } });
+  });
+  const env = await environment(undefined, publicSearch);
   const { accessCode } = await createHousehold(env);
-  const result = await jsonRequest(env, "/api/shopping-prices", { ...auth(accessCode, { query: "空气炸锅" }), method: "POST" });
+  const result = await jsonRequest(env, "/api/shopping-prices", {
+    ...auth(accessCode, { query: "预算500元，空气炸锅5升，月薪8000元" }), method: "POST",
+  });
   assert.equal(result.response.status, 200);
-  assert.deepEqual(result.payload, { status: "disabled" });
+  assert.deepEqual(result.payload, { status: "ok", prices: [
+    { item: "空气炸锅白色 5L", spec: "淘宝 · 目录参考价", cents: 19999, source: "源头淘 · 商品详情",
+      url: "https://yuantoutao.com/p/tb/fixture", date: "2026-12-04" },
+  ] });
 });
 
 test("creates, joins and hashes a household access code", async () => {

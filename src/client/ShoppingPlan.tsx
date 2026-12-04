@@ -141,14 +141,13 @@ export function ShoppingPlan({ loadReference, searchOnline }: {
   const onlinePrices = online?.status === "ok" ? online.prices : [];
   const promptSearchUrl = priceRequest && taobaoSearchUrl(shoppingSearchTerms(priceRequest.prompt));
   const onlineStatus = online?.status === "ok"
-    ? (onlinePrices.length ? `找到 ${onlinePrices.length} 条淘宝报价` : "暂未找到有价格和商品链接的淘宝结果")
-    : online?.status === "disabled" ? "淘宝联网查价尚未开通，仍可查看已收录的参考价"
-    : online?.status === "unavailable" ? "淘宝暂时无法查价，可稍后重试" : "正在查询商品价格…";
+    ? (onlinePrices.length ? `找到 ${onlinePrices.length} 条商品报价` : "暂未找到匹配的商品报价")
+    : online?.status === "unavailable" ? "联网查价暂不可用，可稍后重试" : "正在查询商品价格…";
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
   };
-  const searchUrl = taobaoSearchUrl(fields.item);
+  const searchUrl = taobaoSearchUrl(shoppingSearchTerms(fields.item));
   const result = submitted ? calculateShoppingPlan(fields) : null;
   const plan = result?.plan;
   const history = usedReference ? reference?.categoryTotals : null;
@@ -185,11 +184,11 @@ export function ShoppingPlan({ loadReference, searchOnline }: {
     <div className="goal-status" role="status">{appliedPrice && "已填入目标价：" + goalName(appliedPrice) + "。"}</div>
     {priceRequest && <section className="panel goal-quotes" aria-label="商品查价结果">
       <div className="goal-quotes-heading">
-        <div><h2>淘宝在线报价</h2><p className="shopping-hint" role="status">{onlineStatus}</p></div>
+        <div><h2>在线商品报价</h2><p className="shopping-hint" role="status">{onlineStatus}</p></div>
         {promptSearchUrl && <a className="button button-secondary taobao-link" href={promptSearchUrl} target="_blank" rel="noreferrer">去淘宝搜 <span aria-hidden="true">↗</span></a>}
       </div>
       {onlinePrices.length > 0 && <>
-        <p className="shopping-hint">来自淘宝联盟商品库。请核对规格、优惠条件与运费，实际价格以结算页为准。</p>
+        <p className="shopping-hint">日期为来源收录或查询日期。请核对商品规格和优惠，实际价格以对应平台的结算页为准。</p>
         <PriceCards prices={onlinePrices} selected={appliedPrice} onSelect={applyPrice} />
       </>}
     </section>}
@@ -247,7 +246,7 @@ export function ShoppingPlan({ loadReference, searchOnline }: {
         </div>
         {result?.error && <p className="form-error" role="alert">{result.error}</p>}
         <button className="button button-primary" type="submit">生成攒钱计划</button>
-        <p className="shopping-hint">联网查价仅发送商品搜索词。收入和计划在此页计算，不写入家庭账本。</p>
+        <p className="shopping-hint">联网查价向商品服务发送搜索关键词。请在此处填写收入和开销，它们仅在浏览器内用于计算。</p>
       </form>
       <section className="panel shopping-result" aria-live="polite" aria-label="攒钱计划结果">
         <div className="shopping-panel-heading"><p className="eyebrow">03 · 攒钱路线</p><h2>{plan ? plan.item : "一步步攒到手"}</h2></div>

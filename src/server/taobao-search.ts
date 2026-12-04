@@ -1,12 +1,10 @@
 import { createHmac } from "node:crypto";
 import { moneyToCents } from "../shared/domain";
-import type { ShoppingPrice } from "../shared/shopping-prices";
+import type { ShoppingPrice, ShoppingPriceSearch } from "../shared/shopping-prices";
 
 const endpoint = "https://eco.taobao.com/router/rest";
 const method = "taobao.tbk.dg.material.optional.upgrade";
 const responseKey = "tbk_dg_material_optional_upgrade_response";
-
-export type TaobaoSearch = (query: string) => Promise<ShoppingPrice[]>;
 
 const object = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -52,7 +50,7 @@ function parseListings(payload: unknown, date: string): ShoppingPrice[] {
   return [...prices.values()];
 }
 
-export function createTaobaoSearch(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): TaobaoSearch | null {
+export function createTaobaoSearch(env: NodeJS.ProcessEnv, fetcher: typeof fetch = fetch): ShoppingPriceSearch | null {
   const appKey = env.TAOBAO_APP_KEY?.trim();
   const appSecret = env.TAOBAO_APP_SECRET?.trim();
   const adzoneId = env.TAOBAO_ADZONE_ID?.trim();

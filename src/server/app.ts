@@ -14,8 +14,9 @@ import {
   type Household,
 } from "../shared/domain";
 import { shoppingSearchTerms } from "../shared/shopping-plan";
-import type { OnlinePriceResult } from "../shared/shopping-prices";
-import { createTaobaoSearch, type TaobaoSearch } from "./taobao-search";
+import type { OnlinePriceResult, ShoppingPriceSearch } from "../shared/shopping-prices";
+import { searchPublicShoppingPrices } from "./public-shopping-search";
+import { createTaobaoSearch } from "./taobao-search";
 
 type HouseholdRow = {
   id: string;
@@ -218,7 +219,7 @@ function csvCell(value: unknown): string {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-export function createApp(database: Database.Database, searchTaobao: TaobaoSearch | null = createTaobaoSearch(process.env)) {
+export function createApp(database: Database.Database, searchPrices: ShoppingPriceSearch = createTaobaoSearch(process.env) ?? searchPublicShoppingPrices) {
   const app = express();
   const rateBuckets = new Map<string, number[]>();
   const shoppingRateBuckets = new Map<string, number[]>();
@@ -318,17 +319,13 @@ export function createApp(database: Database.Database, searchTaobao: TaobaoSearc
     const prompt = textField(request.body?.query, "商品名称", 180);
     const query = shoppingSearchTerms(prompt);
     if (!query) throw new ApiError(400, "请输入需要查询的商品名称");
-    if (!searchTaobao) {
-      response.json({ status: "disabled" });
-      return;
-    }
     const household = (request as HouseholdRequest).household!;
-    if (!allowAttempt(shoppingRateBuckets, household.id, 20, 60_000) ||
-        !allowAttempt(shoppingRateBuckets, "all", 60, 60_000)) {
+    if (!allowAttempt(shoppingRateBuckets, household.id, 12, 60_000) ||
+        !allowAttempt(shoppingRateBuckets, "all", 24, 60_000)) {
       throw new ApiError(429, "查价太频繁，请稍后再试", "RATE_LIMITED");
     }
     try {
-      response.json({ status: "ok", prices: await searchTaobao(query) });
+      response.json({ status: "ok", prices: await searchPrices(query) });
     } catch {
       response.status(502).json({ status: "unavailable" });
     }

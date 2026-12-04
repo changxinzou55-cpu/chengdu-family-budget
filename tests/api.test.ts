@@ -202,9 +202,13 @@ test("washing machine searches exclude cleaning supplies unless requested", asyn
       detail_url: "https://yuantoutao.com/p/tb/replacement-drawer" },
     { ...common, title: "适用滚筒洗衣机10KG自动投放盒500ml", price_final: 5980,
       detail_url: "https://yuantoutao.com/p/tb/compatible-drawer" },
+    { ...common, title: "适合海尔10KG滚筒洗衣机洗衣液盒", price_final: 6880,
+      detail_url: "https://yuantoutao.com/p/tb/fits-washer-drawer" },
+    { ...common, title: "10KG大容量滚筒洗衣机自动投放盒500ml", price_final: 189900,
+      detail_url: "https://yuantoutao.com/p/tb/high-capacity-washer" },
   ] } } });
   const machines = await searchPublicShoppingPrices("洗衣机", fetchCatalog);
-  assert.deepEqual(machines.map(({ cents }) => cents), [169900, 159900, 179900]);
+  assert.deepEqual(machines.map(({ cents }) => cents), [169900, 159900, 179900, 189900]);
   const cleaners = await searchPublicShoppingPrices("洗衣机清洗剂", fetchCatalog);
   assert.deepEqual(cleaners.map(({ cents }) => cents), [790]);
   const tablets = await searchPublicShoppingPrices("洗衣机清洗片", fetchCatalog);
@@ -212,7 +216,7 @@ test("washing machine searches exclude cleaning supplies unless requested", asyn
   const refill = await searchPublicShoppingPrices("洗衣液补充装", fetchCatalog);
   assert.deepEqual(refill.map(({ cents }) => cents), [3990]);
   const drawer = await searchPublicShoppingPrices("洗衣机洗衣液盒", fetchCatalog);
-  assert.deepEqual(drawer.map(({ cents }) => cents), [3980]);
+  assert.deepEqual(drawer.map(({ cents }) => cents), [3980, 6880]);
 });
 
 test("creates, joins and hashes a household access code", async () => {

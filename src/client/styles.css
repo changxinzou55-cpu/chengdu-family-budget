@@ -896,6 +896,9 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 .goal-quotes h2 { margin: 4px 0 0; font-size: 21px; overflow-wrap: anywhere; }
 .goal-quotes-heading > p, .goal-missing > div > p:last-child { max-width: 360px; margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.6; }
 .goal-missing > div > p:last-child { margin-top: 6px; }
+.goal-missing-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.goal-missing-actions label { display: grid; gap: 4px; color: var(--ink-soft); font-size: 12px; }
+.goal-missing-actions select { min-width: 140px; }
 .goal-quote-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 9px; margin-top: 13px; }
 .goal-quote { display: grid; grid-template-rows: auto auto 1fr auto auto auto; align-items: end; gap: 5px; min-width: 0; padding: 12px; border: 1px solid #deddd0; border-radius: 12px; background: linear-gradient(155deg, #f8f1e2, #fffefa 72%); transition: border-color .2s, background-color .2s; }
 .goal-quote[data-selected="true"] { border-color: #87a592; background: linear-gradient(155deg, #e5f1e7, #fffefa 72%); }

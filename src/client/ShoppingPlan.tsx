@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CATEGORY_LABELS, chinaDate, formatMoney, type Category, type Dashboard } from "../shared/domain";
 import { calculateShoppingPlan, taobaoSearchUrl, type ShoppingPlanFields } from "../shared/shopping-plan";
-import { lookupShoppingPrices, type ShoppingPrice, type ShoppingPriceResult } from "../shared/shopping-prices";
+import { lookupShoppingPrices, shoppingPriceCategories, type ShoppingPrice, type ShoppingPriceResult } from "../shared/shopping-prices";
 
 const initialFields: ShoppingPlanFields = {
   item: "", price: "", income: "", spending: "", saved: "", reserve: "", deadline: "",
 };
 
-const promptExamples = ["iPhone 17 512GB", "降噪耳机", "小米扫地机器人", "办公椅"];
+const promptExamples = ["5L 空气炸锅", "洗衣机", "书桌", "iPhone 17 512GB"];
 
 const goalName = (price: ShoppingPrice) => price.item + " · " + price.spec;
 
@@ -113,7 +113,7 @@ export function ShoppingPlan({ loadReference }: {
             <input id="goal-prompt" value={prompt} maxLength={180} onChange={(event) => {
               setPrompt(event.target.value);
               setQuote(null);
-            }} placeholder="例如：我想买个 iPhone 17，512GB 要多少钱？" required />
+            }} placeholder="例如：想买一台 5L 空气炸锅，多少钱？" required />
             <button className="button goal-lookup" type="submit" disabled={!prompt.trim()}>查参考价 <span aria-hidden="true">↗</span></button>
           </div>
           <div className="goal-examples"><span>试试</span>{promptExamples.map((example) =>
@@ -128,8 +128,18 @@ export function ShoppingPlan({ loadReference }: {
     {quote && <section className="panel goal-quotes" aria-label="参考价格">
       {quote.kind === "missing" ? <div className="goal-missing">
         <div><p className="eyebrow">参考价格</p><h2>这款还没有参考价</h2>
-          <p>可以试试完整型号，或在下方填写商品名称，去淘宝比价后手动填入到手价。</p></div>
-        <button type="button" className="button button-secondary" onClick={() => itemInput.current?.focus()}>手动填写目标</button>
+          <p>可以按品类看其他商品的样例价，或填写商品名去淘宝比价，再把实际到手价填进计划。</p></div>
+        <div className="goal-missing-actions">
+          <label>按品类看样例
+            <select value="" onChange={(event) => {
+              if (event.target.value) setQuote(lookupShoppingPrices(event.target.value));
+            }}>
+              <option value="" disabled>选择商品品类</option>
+              {shoppingPriceCategories.map((category) => <option key={category}>{category}</option>)}
+            </select>
+          </label>
+          <button type="button" className="button button-secondary" onClick={() => itemInput.current?.focus()}>手动填写目标</button>
+        </div>
       </div> : <>
         <div className="goal-quotes-heading">
           <div><p className="eyebrow">{quote.kind === "category" ? "同类商品 · 样例价" : "已匹配 · 商品参考价"}</p><h2>{quote.label}</h2></div>

@@ -1,3 +1,5 @@
+import { additionalCategories, additionalProducts, type Product } from "./shopping-price-catalog";
+
 export type ShoppingPrice = {
   item: string;
   spec: string;
@@ -5,16 +7,6 @@ export type ShoppingPrice = {
   source: string;
   url: string;
   date: string;
-};
-
-type Product = {
-  name: string;
-  aliases: readonly string[];
-  category: string;
-  source: string;
-  url: string;
-  date?: string;
-  options: readonly { spec: string; yuan: number; storage?: string }[];
 };
 
 const checkedOn = "2026-12-03";
@@ -38,9 +30,10 @@ const products: readonly Product[] = [
   { name: "宜家 MARKUS 马库斯办公椅", aliases: ["MARKUS", "马库斯办公椅", "马库斯椅"], category: "chair", source: "宜家中国", url: "https://www.ikea.cn/cn/zh/p/markus-ma-ku-si-ban-gong-yi-wei-suo-er-shen-hui-se-50261151/", options: [{ spec: "深灰色 · 502.611.51", yuan: 999 }] },
   { name: "宜家 TERTIAL 特提亚台灯", aliases: ["TERTIAL", "特提亚台灯", "特提亚工作灯"], category: "lamp", source: "宜家中国", url: "https://www.ikea.cn/cn/zh/p/tertial-te-ti-ya-gong-zuo-deng-qian-lan-se-80504290/", options: [{ spec: "浅蓝色 · 805.042.90", yuan: 89.99 }] },
   { name: "迪卡侬 Jogflow 190 MAX", aliases: ["Jogflow 190 MAX"], category: "running", source: "迪卡侬中国", url: "https://www.decathlon.com.cn/product-detail?category_id=644a1c540c5c730001d1e41e&dsm_code=365587&model_code=8943148", options: [{ spec: "男士缓震跑鞋 · 8943148", yuan: 249.90 }] },
+  ...additionalProducts,
 ];
 
-const categories: readonly { label: string; id: string; aliases: string[] }[] = [
+const categories: readonly { label: string; id: string; aliases: readonly string[] }[] = [
   { label: "手机", id: "phone", aliases: ["手机", "苹果手机", "iphone"] },
   { label: "降噪耳机", id: "headphones", aliases: ["降噪耳机", "无线降噪耳机", "苹果耳机", "airpods"] },
   { label: "笔记本电脑", id: "laptop", aliases: ["笔记本电脑", "笔记本", "苹果笔记本", "macbook"] },
@@ -49,28 +42,46 @@ const categories: readonly { label: string; id: string; aliases: string[] }[] = 
   { label: "办公椅", id: "chair", aliases: ["办公椅", "人体工学椅", "电脑椅", "宜家办公椅"] },
   { label: "台灯", id: "lamp", aliases: ["台灯", "工作灯", "书桌台灯", "宜家台灯"] },
   { label: "跑鞋", id: "running", aliases: ["跑鞋", "跑步鞋", "迪卡侬跑鞋", "迪卡侬跑步鞋"] },
+  ...additionalCategories,
 ];
+
+export const shoppingPriceCategories = categories.map(({ label }) => label);
 
 const compact = (value: string) => value.replace(/[\s\-‐‑–—·]/g, "");
 
-function matchesAlias(input: string, alias: string) {
+function aliasSpans(input: string, alias: string) {
   const token = compact(alias.toLowerCase());
+  const spans: { start: number; end: number }[] = [];
   let start = input.indexOf(token);
   while (start >= 0) {
+    const end = start + token.length;
     const before = input[start - 1] ?? "";
-    const after = input[start + token.length] ?? "";
+    const after = input[end] ?? "";
     if (!(/[a-z0-9]$/.test(token) && /[a-z0-9]/.test(after)) &&
-        !(/^[a-z0-9]/.test(token) && /[a-z0-9]/.test(before))) return true;
-    start = input.indexOf(token, start + token.length);
+        !(/^[a-z0-9]/.test(token) && /[a-z0-9]/.test(before))) spans.push({ start, end });
+    start = input.indexOf(token, end);
   }
-  return false;
+  return spans;
 }
 
-function priceOptions(product: Product, requestedStorage?: string, examples = false, excludedSpecs: readonly RegExp[] = []): ShoppingPrice[] {
-  const options = requestedStorage && ["phone", "laptop", "tablet"].includes(product.category)
-    ? product.options.filter(({ storage }) => storage === requestedStorage)
-    : product.options;
-  const eligible = options.filter(({ spec }) => !excludedSpecs.some((excluded) => excluded.test(spec)));
+// A capacity, screen size, or furniture dimension is a constraint on the price, not part of the model name.
+const measurePattern = /(?<![\d.])(?:(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)(?:\s*(?:厘米|cm))?|(\d+(?:\.\d+)?)\s*(英寸|寸|厘米|cm(?![a-z])|升|l(?![a-z])|公斤|千克|kg(?![a-z])|匹))(?![\d.])/gi;
+const measureUnits: Record<string, string> = { 英寸: "in", 寸: "in", 厘米: "cm", 升: "l", 公斤: "kg", 千克: "kg" };
+const measurements = (input: string) => Array.from(input.matchAll(measurePattern), ([, width, length, amount, unit]) =>
+  width ? Number(width) + "x" + Number(length) : Number(amount) + (measureUnits[unit.toLowerCase()] ?? unit.toLowerCase()));
+const requiredFeatures = /蜂窝|洗烘|(?:[248]k)(?![a-z0-9])|不粘(?:涂层)?/gi;
+
+function priceOptions(product: Product, requested: string, examples: boolean, excludedSpecs: readonly RegExp[]): ShoppingPrice[] {
+  const storageRequested = [...new Set(Array.from(requested.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
+  const sizes = measurements(requested);
+  const features = requested.match(requiredFeatures) ?? [];
+  const eligible = product.options.filter(({ spec, storage }) => {
+    const dimensions = measurements(spec);
+    return (storageRequested.length === 0 || (storageRequested.length === 1 && storage === storageRequested[0])) &&
+      sizes.every((size) => dimensions.includes(size)) &&
+      features.every((feature) => spec.toLowerCase().includes(feature)) &&
+      !excludedSpecs.some((excluded) => excluded.test(spec));
+  });
   return (examples ? eligible.slice(0, 1) : eligible).map(({ spec, yuan }) => ({
     item: product.name,
     spec,
@@ -109,8 +120,13 @@ function matchingProducts(input: string) {
   // A capacity can appear inside the model name, but must not join it to an adjacent amount.
   const modelInput = compact(input.replace(storagePattern, (capacity: string, _amount: string, _unit: string, index: number) =>
     variantAfterStorage.test(input.slice(index + capacity.length)) ? "" : "/")
-    .replace(/(?:[¥￥]|rmb)\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|块钱?)/g, "/"));
-  return products.filter(({ aliases }) => aliases.some((alias) => matchesAlias(modelInput, alias)));
+    .replace(/(?:[¥￥]|rmb)\s*\d+(?:\.\d+)?|\d+(?:\.\d+)?\s*(?:元|块钱?)/g, "/")
+    .replace(measurePattern, ""));
+  const matches = products.flatMap((product) => product.aliases.flatMap((alias) =>
+    aliasSpans(modelInput, alias).map((span) => ({ product, ...span }))));
+  // Keep distinct models in comparison prompts, but prefer the specific name when matches overlap.
+  return [...new Set(matches.filter(({ start, end }) => !matches.some((other) =>
+    other.start <= start && other.end >= end && other.end - other.start > end - start)).map(({ product }) => product))];
 }
 
 function requestedProductText(prompt: string) {
@@ -173,24 +189,22 @@ export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   const { text, withoutCase, specsExcludedFor } = requestedProductText(prompt);
   const input = text.replace(excludedSpec, " ").trim();
   if (!input || unsupportedSpec.test(input)) return { kind: "missing" };
-  const storage = [...new Set(Array.from(input.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
   const matches = matchingProducts(input);
   if (matches.length) {
-    if (storage.length > 1) return { kind: "missing" };
     const prices = matches.filter((product) => !withoutCase.has(product))
-      .flatMap((product) => priceOptions(product, storage[0], false, specsExcludedFor(product))).slice(0, 4);
+      .flatMap((product) => priceOptions(product, input, false, specsExcludedFor(product))).slice(0, 4);
     return prices.length ? { kind: "model", label: prices.every(({ item }) => item === prices[0].item) ? prices[0].item : "匹配到多个商品", prices } : { kind: "missing" };
   }
-  const shortName = compact(input
-    .replace(/^(?:我)?(?:最近|现在)?(?:(?:想要?|准备|打算|计划)(?:买|选|换|入手)?|买|换|入手)?\s*/, "")
+  const shortName = compact(input.replace(measurePattern, "").replace(storagePattern, "")
+    .replace(/^(?:请问\s*)?(?:我(?:们)?\s*)?(?:最近|现在)?\s*(?:想要?|准备|打算|计划)?\s*(?:给家里\s*)?(?:添置|买|选|换|入手)?\s*/, "")
     .replace(/[,，。！？?!]*$/, "")
-    .replace(/[,，\s]*(?:大概|大约)?(?:要)?(?:多少钱|什么价|什么价格|预算多少|贵不贵)$/, "")
+    .replace(/[,，\s]*(?:预算\s*\d+(?:\.\d+)?\s*(?:元|块钱?)?\s*左右|(?:一般|通常|大概|大约)?(?:要)?(?:多少钱|什么价(?:格)?|预算多少|贵不贵|怎么卖)(?:啊|呀|呢)?)$/, "")
     .trim());
-  const withoutClassifier = shortName.replace(/^一?[个台部副把双款只盏]/, "");
+  const withoutClassifier = shortName.replace(/^一?[个台部副把双款只盏张套件口]/, "");
   const category = categories.find(({ aliases }) => aliases.includes(shortName))
     ?? categories.find(({ aliases }) => aliases.includes(withoutClassifier));
   if (!category) return { kind: "missing" };
   const prices = products.filter((product) => product.category === category.id && !withoutCase.has(product))
-    .flatMap((product) => priceOptions(product, undefined, true, specsExcludedFor(product))).slice(0, 3);
+    .flatMap((product) => priceOptions(product, input, true, specsExcludedFor(product))).slice(0, 3);
   return prices.length ? { kind: "category", label: category.label, prices } : { kind: "missing" };
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { lookupShoppingPrices } from "../src/shared/shopping-prices";
+import { lookupShoppingPrices, shoppingPriceCategories } from "../src/shared/shopping-prices";
 
 test("a Chinese prompt returns dated CNY prices for the requested model and storage", () => {
   const result = lookupShoppingPrices("我想买个 ｉＰｈｏｎｅ 17 512 GB，月收入8000元");
@@ -73,11 +73,58 @@ test("explicitly unwanted extras do not prevent matched prices", () => {
 });
 
 test("a rejected product is not quoted in place of the one the shopper wants", () => {
-  assert.equal(lookupShoppingPrices("不要翻新的 iPhone 17，想买全新的 iPhone 16").kind, "missing");
+  assert.equal(lookupShoppingPrices("不要翻新的 iPhone 17，想买全新的 iPhone 13").kind, "missing");
   assert.equal(lookupShoppingPrices("我不要 iPhone 17").kind, "missing");
   const replacement = lookupShoppingPrices("我不想买二手 iPhone 17，而是想买 iPhone 17e 256GB");
   assert.equal(replacement.kind, "model");
   if (replacement.kind === "model") assert.deepEqual(replacement.prices.map(({ cents }) => cents), [529900]);
+});
+
+test("common new shopping prompts return verified examples and match requested measurements", () => {
+  for (const [prompt, cents, source] of [
+    ["我想给家里换一台10公斤洗衣机", 139900, "www.xiaomiyoupin.com"],
+    ["请问 5 升空气炸锅一般多少钱呀？", 19900, "www.xiaomiyoupin.com"],
+    ["我想买一台55寸电视", 164900, "www.xiaomiyoupin.com"],
+    ["想买一张150×200厘米床垫", 179900, "www.ikea.cn"],
+    ["宝宝餐椅", 9999, "www.ikea.cn"],
+    ["猫抓板", 3999, "www.ikea.cn"],
+  ] as const) {
+    const result = lookupShoppingPrices(prompt);
+    assert.equal(result.kind, "category", prompt);
+    if (result.kind === "category") {
+      assert.deepEqual(result.prices.map((price) => [price.cents, new URL(price.url).hostname, price.date]),
+        [[cents, source, "2026-12-04"]], prompt);
+    }
+  }
+});
+
+test("the expanded catalog returns the matching model and does not substitute an incompatible size", () => {
+  for (const [prompt, cents] of [
+    ["不要翻新的 iPhone 17，想买全新的 iPhone 16 128GB", 599900],
+    ["小米17 Pro Max", 699900],
+    ["米家智能微波炉 20L 节能版", 46900],
+    ["REDMI 显示器 G27Q 240Hz 2026", 86900],
+    ["宜家米克书桌105x50cm", 69900],
+    ["Apple Watch SE 3 蜂窝版", 239900],
+  ] as const) {
+    const result = lookupShoppingPrices(prompt);
+    assert.equal(result.kind, "model", prompt);
+    if (result.kind === "model") assert.deepEqual(result.prices.map(({ cents: price }) => price), [cents], prompt);
+  }
+  for (const prompt of ["米家空气炸锅N1 6.5L", "空气炸锅 4L", "65寸电视", "宜家米克书桌 120×60", "未知品牌 XYZ 电饭煲", "壁挂空调 3匹"]) {
+    assert.equal(lookupShoppingPrices(prompt).kind, "missing", prompt);
+  }
+});
+
+test("every category available to browse leads to actual examples with a source", () => {
+  for (const label of shoppingPriceCategories) {
+    const result = lookupShoppingPrices(label);
+    assert.equal(result.kind, "category", label);
+    if (result.kind === "category") {
+      assert.ok(result.prices.length > 0, label);
+      assert.ok(result.prices.every(({ cents, url }) => cents > 0 && new URL(url).protocol === "https:"), label);
+    }
+  }
 });
 
 test("storage on rejected phones does not affect the replacement price", () => {

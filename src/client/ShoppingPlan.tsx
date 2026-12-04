@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CATEGORY_LABELS, chinaDate, formatMoney, type Category, type Dashboard } from "../shared/domain";
-import { calculateShoppingPlan, shoppingSearchTerms, taobaoSearchUrl, type ShoppingPlanFields } from "../shared/shopping-plan";
+import { calculateShoppingPlan, shoppingSearchTerms, stripShoppingFinancialDetails, taobaoSearchUrl, type ShoppingPlanFields } from "../shared/shopping-plan";
 import { lookupShoppingPrices, shoppingPriceCategories, type OnlinePriceResult, type ShoppingPrice, type ShoppingPriceResult } from "../shared/shopping-prices";
 
 const initialFields: ShoppingPlanFields = {
@@ -110,7 +110,8 @@ export function ShoppingPlan({ loadReference, searchOnline }: {
         return;
       }
       show(null);
-      void searchOnline(terms, controller.signal).then(show).catch(() => show({ status: "unavailable" }));
+      void searchOnline(stripShoppingFinancialDetails(priceRequest.prompt), controller.signal)
+        .then(show).catch(() => show({ status: "unavailable" }));
     }, priceRequest.immediate ? 0 : 750);
     return () => {
       window.clearTimeout(timer);
@@ -147,7 +148,7 @@ export function ShoppingPlan({ loadReference, searchOnline }: {
     event.preventDefault();
     setSubmitted(true);
   };
-  const searchUrl = taobaoSearchUrl(shoppingSearchTerms(fields.item));
+  const searchUrl = taobaoSearchUrl(stripShoppingFinancialDetails(fields.item));
   const result = submitted ? calculateShoppingPlan(fields) : null;
   const plan = result?.plan;
   const history = usedReference ? reference?.categoryTotals : null;

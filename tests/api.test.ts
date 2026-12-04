@@ -10,6 +10,7 @@ import { openDatabase } from "../src/server/database";
 import { createTaobaoSearch } from "../src/server/taobao-search";
 import { searchPublicShoppingPrices } from "../src/server/public-shopping-search";
 import type { ShoppingPriceSearch } from "../src/shared/shopping-prices";
+import { stripShoppingFinancialDetails } from "../src/shared/shopping-plan";
 
 type Environment = { baseUrl: string; database: Database.Database; server: Server; directory: string };
 const environments: Environment[] = [];
@@ -124,6 +125,21 @@ test("automatic Taobao search sends only the product terms and returns sourced l
   assert.equal(unavailable.response.status, 502);
   assert.deepEqual(unavailable.payload, { status: "unavailable" });
   assert.equal(upstreamCalls, 2);
+});
+
+test("the online search preserves a product name beginning with a common shopping verb", async () => {
+  const env = await environment(undefined, async (query) => {
+    assert.equal(query, "计划本");
+    return [];
+  });
+  const { accessCode } = await createHousehold(env);
+  const route = "/api/shopping-prices";
+  for (const input of ["我想买个计划本，月薪8000元", "计划本"]) {
+    const query = stripShoppingFinancialDetails(input);
+    assert.ok(!query.includes("8000"));
+    const result = await jsonRequest(env, route, { ...auth(accessCode, { query }), method: "POST" });
+    assert.equal(result.response.status, 200);
+  }
 });
 
 test("the public catalog returns matching CNY prices without credentials", async () => {

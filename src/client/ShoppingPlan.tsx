@@ -193,7 +193,7 @@ export function ShoppingPlan({ loadReference, searchOnline }: {
         <PriceCards prices={onlinePrices} selected={appliedPrice} onSelect={applyPrice} />
       </>}
     </section>}
-    {localQuote && (localQuote.kind !== "missing" || onlinePrices.length === 0) && <section className="panel goal-quotes" aria-label="已收录参考价">
+    {localQuote && <section className="panel goal-quotes" aria-label="已收录参考价">
       {localQuote.kind === "missing" ? <div className="goal-missing">
         <div><h2>暂未收录这款的参考价</h2>
           <p>可以看看同类商品的样例，或手动填写核对后的到手价。</p></div>

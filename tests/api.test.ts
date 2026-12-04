@@ -177,6 +177,24 @@ test("the public catalog returns matching CNY prices without credentials", async
   ] });
 });
 
+test("washing machine searches exclude cleaning supplies unless requested", async () => {
+  const common = { platform: "tb", synced_at: "2026-12-03T18:02:00.000Z" };
+  const fetchCatalog = async () => Response.json({ result: { structuredContent: { items: [
+    { ...common, title: "洗衣机专用清洗清洁剂除菌养护液", price_final: 490,
+      detail_url: "https://yuantoutao.com/p/tb/cleaner" },
+    { ...common, title: "洗衣机清洗片滚筒波轮泡腾片", price_final: 1190,
+      detail_url: "https://yuantoutao.com/p/tb/tablets" },
+    { ...common, title: "洗衣机清洗剂", price_final: 790,
+      detail_url: "https://yuantoutao.com/p/tb/requested-cleaner" },
+    { ...common, title: "海尔 10 公斤滚筒洗衣机", price_final: 169900,
+      detail_url: "https://yuantoutao.com/p/tb/machine" },
+  ] } } });
+  const machines = await searchPublicShoppingPrices("洗衣机", fetchCatalog);
+  assert.deepEqual(machines.map(({ cents }) => cents), [169900]);
+  const cleaners = await searchPublicShoppingPrices("洗衣机清洗剂", fetchCatalog);
+  assert.deepEqual(cleaners.map(({ cents }) => cents), [790]);
+});
+
 test("creates, joins and hashes a household access code", async () => {
   const env = await environment();
   const created = await createHousehold(env);

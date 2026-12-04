@@ -10,7 +10,9 @@ const detergentPackaging = /补充装|补充包|替换装|袋装|瓶装|洗衣�
 const packageSize = /\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z])|瓶|袋|盒)/i;
 const dispenserCompartment = /(?:投放|储液|洗衣液)(?:盒|仓|槽)/;
 const washerLoad = /(?<![\d.])\d+(?:\.\d+)?kg(?![a-z])[^,，;；。]{0,24}洗衣机|洗衣机\s*\d+(?:\.\d+)?kg(?![a-z])/;
-const washerPart = /替换|更换|配件|拆机|单卖|(?:适配|适用|适合|兼容)[^,，;；。]{0,40}洗衣机|洗衣机通用/;
+const washerPart = /替换|更换|配件|拆机|单卖|洗衣机通用/;
+// Catalog titles use commas within compatibility phrases. The first named target determines what fits.
+const compatibilityTarget = /(?:适配|适用|适合|兼容)[^;；。!?！？]{0,40}?(洗衣机|app(?![a-z])|应用程序|小程序)/g;
 const units: Readonly<Record<string, string>> = { 升: "l", 公斤: "kg", 千克: "kg", 英寸: "in", 寸: "in", 厘米: "cm" };
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -48,7 +50,9 @@ function isWasherAccessory(title: string, query: string): boolean {
   if (washerCleaner.test(title)) return !washerCleaner.test(query);
   if (dispenserCompartment.test(title)) {
     if (detergentPackaging.test(title) && laundryDetergent.test(title)) return !laundryDetergent.test(query);
-    return !dispenserCompartment.test(query) && (!washerLoad.test(title) || washerPart.test(title));
+    if (dispenserCompartment.test(query)) return false;
+    return !washerLoad.test(title) || washerPart.test(title) ||
+      Array.from(title.matchAll(compatibilityTarget)).some((match) => match[1] === "洗衣机");
   }
   return isLaundryDetergentListing(title) && !laundryDetergent.test(query);
 }

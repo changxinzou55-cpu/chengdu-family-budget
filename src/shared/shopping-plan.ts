@@ -30,7 +30,7 @@ export function stripShoppingFinancialDetails(prompt: string): string {
 export function shoppingSearchTerms(prompt: string): string {
   return stripShoppingFinancialDetails(prompt)
     .replace(/^(?:请问\s*)/, "")
-    .replace(/^(?:(?:我(?:们)?\s*)?(?:最近|现在)?\s*(?:想要?|准备|打算|计划)\s*(?:给家里\s*)?(?:添置|买|选|换|入手)|(?:我(?:们)?\s*)?(?:想要|买|入手|查一下)|我(?:们)?\s*想)\s*(?:一[个台部副把双款只盏张套件口]|个)?\s*/, "")
+    .replace(/^(?:(?:我(?:们)?\s*)?(?:最近|现在)?\s*(?:(?:想要?|准备|打算|计划)\s*(?:给家里\s*)?(?:添置|买|选|换|入手)|想要|买|入手|查一下)|我(?:们)?\s*(?:最近|现在)?\s*想)\s*(?:一[个台部副把双款只盏张套件口]|个)?\s*/, "")
     .replace(/[,，。!?？\s]*(?:一般|通常|大概|大约)?\s*(?:要)?(?:多少钱|什么价(?:格)?|预算多少|贵不贵|怎么卖)(?:啊|呀|呢)?[。!?？\s]*$/, "")
     .replace(/[,，。!?？\s]+$/, "")
     .trim();

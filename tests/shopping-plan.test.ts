@@ -55,3 +55,9 @@ test("removes financial amounts from the search term without dropping the produc
     ["月薪大约八千元，保温杯", "保温杯"],
   ]) assert.equal(shoppingSearchTerms(prompt), terms, prompt);
 });
+
+test("keeps just the product from a time-qualified shopping request", () => {
+  assert.equal(shoppingSearchTerms("我最近想要一台洗衣机多少钱？"), "洗衣机");
+  assert.equal(shoppingSearchTerms("我们现在想一台洗衣机"), "洗衣机");
+  assert.equal(shoppingSearchTerms("计划本"), "计划本");
+});

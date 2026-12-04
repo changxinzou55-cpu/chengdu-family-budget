@@ -8,7 +8,9 @@ const laundryDetergent = /洗衣液|洗衣凝珠/;
 const automaticDispensing = /洗衣液\s*(?:(?:自动|智能|精准)\s*)?投放|投放\s*洗衣液/g;
 const detergentPackaging = /补充装|补充包|替换装|袋装|瓶装|洗衣机专用/;
 const packageSize = /\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z])|瓶|袋|盒)/i;
-const dispenserCapacity = /(?:投放|储液|洗衣液)(?:盒|仓|槽)\s*(?:容量\s*)?[:：]?\s*\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z]))/gi;
+const dispenserCompartment = /(?:投放|储液|洗衣液)(?:盒|仓|槽)/;
+const washerLoad = /\d+(?:\.\d+)?kg\s*(?:全自动|滚筒|波轮|变频|洗烘|\s)*洗衣机|洗衣机\s*\d+(?:\.\d+)?kg/;
+const washerPart = /替换|更换|配件|拆机|单卖|适配|适用.*洗衣机|洗衣机通用/;
 const units: Readonly<Record<string, string>> = { 升: "l", 公斤: "kg", 千克: "kg", 英寸: "in", 寸: "in", 厘米: "cm" };
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -39,9 +41,16 @@ function detailUrl(value: unknown): string | null {
 function isLaundryDetergentListing(title: string): boolean {
   if (!laundryDetergent.test(title)) return false;
   if (detergentPackaging.test(title)) return true;
-  const withoutDispenserCapacity = title.replace(dispenserCapacity, "投放");
-  return packageSize.test(withoutDispenserCapacity) ||
-    laundryDetergent.test(withoutDispenserCapacity.replace(automaticDispensing, ""));
+  return packageSize.test(title) || laundryDetergent.test(title.replace(automaticDispensing, ""));
+}
+
+function isWasherAccessory(title: string, query: string): boolean {
+  if (washerCleaner.test(title)) return !washerCleaner.test(query);
+  if (dispenserCompartment.test(title)) {
+    if (detergentPackaging.test(title) && laundryDetergent.test(title)) return !laundryDetergent.test(query);
+    return !dispenserCompartment.test(query) && (!washerLoad.test(title) || washerPart.test(title));
+  }
+  return isLaundryDetergentListing(title) && !laundryDetergent.test(query);
 }
 
 export async function searchPublicShoppingPrices(query: string, fetcher: typeof fetch = fetch): Promise<ShoppingPrice[]> {
@@ -80,10 +89,7 @@ export async function searchPublicShoppingPrices(query: string, fetcher: typeof 
     const listing = normalize(item + " " + subtitle);
     if (!terms.every((term) => term.test(listing)) ||
         (item.match(relatedProducts) ?? []).some((product) => !query.includes(product))) continue;
-    if (query.includes("洗衣机")) {
-      if ((washerCleaner.test(item) && !washerCleaner.test(query)) ||
-          (isLaundryDetergentListing(normalize(item)) && !laundryDetergent.test(query))) continue;
-    }
+    if (query.includes("洗衣机") && isWasherAccessory(normalize(item), query)) continue;
     prices.set(url, {
       item: item.slice(0, 120), spec: "淘宝 · 目录参考价",
       cents, source: "源头淘 · 商品详情", url, date: chinaDate(new Date(observed)),

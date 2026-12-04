@@ -198,6 +198,10 @@ test("washing machine searches exclude cleaning supplies unless requested", asyn
       detail_url: "https://yuantoutao.com/p/tb/detergent-by-volume" },
     { ...common, title: "10KG滚筒洗衣机洗衣液自动投放盒容量500ml", price_final: 179900,
       detail_url: "https://yuantoutao.com/p/tb/dispenser-volume" },
+    { ...common, title: "滚筒洗衣机洗衣液盒500ml", price_final: 3980,
+      detail_url: "https://yuantoutao.com/p/tb/replacement-drawer" },
+    { ...common, title: "适用滚筒洗衣机10KG自动投放盒500ml", price_final: 5980,
+      detail_url: "https://yuantoutao.com/p/tb/compatible-drawer" },
   ] } } });
   const machines = await searchPublicShoppingPrices("洗衣机", fetchCatalog);
   assert.deepEqual(machines.map(({ cents }) => cents), [169900, 159900, 179900]);
@@ -207,6 +211,8 @@ test("washing machine searches exclude cleaning supplies unless requested", asyn
   assert.deepEqual(tablets.map(({ cents }) => cents), [1190]);
   const refill = await searchPublicShoppingPrices("洗衣液补充装", fetchCatalog);
   assert.deepEqual(refill.map(({ cents }) => cents), [3990]);
+  const drawer = await searchPublicShoppingPrices("洗衣机洗衣液盒", fetchCatalog);
+  assert.deepEqual(drawer.map(({ cents }) => cents), [3980]);
 });
 
 test("creates, joins and hashes a household access code", async () => {

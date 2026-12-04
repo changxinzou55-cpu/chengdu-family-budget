@@ -3,7 +3,9 @@ import type { ShoppingPrice } from "../shared/shopping-prices";
 
 const endpoint = "https://mcp.yuantoutao.com/mcp";
 const relatedProducts = /喷油壶|喷油瓶|杯垫|滤芯|保护壳|保护套|钢化膜|收纳包|硅油纸|烘焙纸|防尘罩|替换头|专用支架|遥控器|配件|食材|半成品|薯条|烤肠|鸡排|鸡块|牛肉丸/g;
-const washingMachineSupplies = /清洗剂|清洁剂|清洁粉|清洗片|泡腾片|除垢剂|养护液|洗衣液|洗衣凝珠/g;
+const washerCleaner = /清洗剂|清洁剂|清洁粉|清洗片|泡腾片|除垢剂|养护液/;
+const laundryDetergent = /洗衣液|洗衣凝珠/;
+const automaticDispensing = /洗衣液\s*(?:(?:自动|智能|精准)\s*)?投放|投放\s*洗衣液/g;
 const units: Readonly<Record<string, string>> = { 升: "l", 公斤: "kg", 千克: "kg", 英寸: "in", 寸: "in", 厘米: "cm" };
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -67,8 +69,10 @@ export async function searchPublicShoppingPrices(query: string, fetcher: typeof 
     const listing = normalize(item + " " + subtitle);
     if (!terms.every((term) => term.test(listing)) ||
         (item.match(relatedProducts) ?? []).some((product) => !query.includes(product))) continue;
-    if (query.includes("洗衣机") &&
-        (item.match(washingMachineSupplies) ?? []).some((supply) => !query.includes(supply))) continue;
+    if (query.includes("洗衣机")) {
+      if ((washerCleaner.test(item) && !washerCleaner.test(query)) ||
+          (laundryDetergent.test(item.replace(automaticDispensing, "")) && !laundryDetergent.test(query))) continue;
+    }
     prices.set(url, {
       item: item.slice(0, 120), spec: "淘宝 · 目录参考价",
       cents, source: "源头淘 · 商品详情", url, date: chinaDate(new Date(observed)),

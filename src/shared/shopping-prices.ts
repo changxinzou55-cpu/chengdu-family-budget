@@ -203,8 +203,16 @@ export function lookupShoppingPrices(prompt: string): ShoppingPriceResult {
   if (!input || unsupportedSpec.test(input)) return { kind: "missing" };
   const matches = matchingProducts(input);
   if (matches.length) {
+    const clauses = matches.length > 1 ? input.split(/[,、]|(?:对比|比较|和|与|\bvs\b)/)
+      .map((text) => ({ text, models: matchingProducts(text) })) : [];
+    const separatelyNamed = matches.every((product) => clauses.some(({ models }) => models.length === 1 && models[0] === product));
     const prices = matches.filter((product) => !withoutCase.has(product))
-      .flatMap((product) => priceOptions(product, input, false, specsExcludedFor(product))).slice(0, 4);
+      .flatMap((product) => {
+        const requested = separatelyNamed
+          ? clauses.filter(({ models }) => !models.length || models.includes(product)).map(({ text }) => text).join(", ")
+          : input;
+        return priceOptions(product, requested, false, specsExcludedFor(product));
+      }).slice(0, 4);
     return prices.length ? { kind: "model", label: prices.every(({ item }) => item === prices[0].item) ? prices[0].item : "匹配到多个商品", prices } : { kind: "missing" };
   }
   const shortName = compact(input.replace(measurePattern, "").replace(storagePattern, "")

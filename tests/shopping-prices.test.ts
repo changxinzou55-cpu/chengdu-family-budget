@@ -195,3 +195,11 @@ test("rejected features and dimensions exclude the corresponding options", () =>
   }
   assert.equal(lookupShoppingPrices("米家空气炸锅 N1 不要5L").kind, "missing");
 });
+
+test("comparison prompts can request different sizes for separately named models", () => {
+  const result = lookupShoppingPrices("比较米家空气炸锅 N1 5L 和米家空气炸锅嫩烤版 6.5L");
+  assert.equal(result.kind, "model");
+  if (result.kind === "model") assert.deepEqual(result.prices.map(({ cents }) => cents), [19900, 44900]);
+  const swapped = lookupShoppingPrices("比较米家空气炸锅 N1 6.5L 和米家空气炸锅嫩烤版 5L");
+  assert.equal(swapped.kind, "missing");
+});

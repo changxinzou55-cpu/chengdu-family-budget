@@ -9,7 +9,8 @@ const automaticDispensing = /洗衣液\s*(?:(?:自动|智能|精准)\s*)?投放|
 const detergentPackaging = /补充装|补充包|替换装|袋装|瓶装|洗衣机专用/;
 const packageSize = /\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z])|瓶|袋|盒)/i;
 const dispenserCompartment = /(?:投放|储液|洗衣液)(?:盒|仓|槽)/;
-const builtInDispenser = /(?:内置|配备|搭载|自带|带有?)\s*(?:洗衣液\s*)?(?:(?:自动|智能|精准)\s*)?$/;
+const builtInDispenser =
+  /(?:内置|配备|搭载|自带|带有?)\s*(?:(?:洗衣液|自动|智能|精准|\d+(?:\.\d+)?\s*(?:ml|毫升|l|升)(?![a-z])(?:\s*的)?)\s*)*$/;
 const washerLoad = /(?<![\d.])\d+(?:\.\d+)?kg(?![a-z])[^,，;；。]{0,24}洗衣机|洗衣机\s*\d+(?:\.\d+)?kg(?![a-z])/;
 const washerPart = /替换|更换|配件|拆机|单卖|洗衣机通用/;
 // Commas can split a model description. A complete audience phrase ends at the comma.

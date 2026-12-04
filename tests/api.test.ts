@@ -236,11 +236,25 @@ test("washer dispenser listings distinguish appliance compatibility from app and
       detail_url: "https://yuantoutao.com/p/tb/comma-brand-drawer" },
     { ...common, title: "洗衣液盒，适用小户型，海尔10KG滚筒洗衣机", price_final: 5980,
       detail_url: "https://yuantoutao.com/p/tb/small-home-drawer" },
-    { ...common, title: "内置洗衣液自动投放盒500ml，海尔10KG滚筒洗衣机", price_final: 199900,
-      detail_url: "https://yuantoutao.com/p/tb/washer-with-built-in-dispenser" },
   ] } } });
   const machines = await searchPublicShoppingPrices("洗衣机", fetchCatalog);
-  assert.deepEqual(machines.map(({ cents }) => cents), [179900, 169900, 189900, 199900]);
+  assert.deepEqual(machines.map(({ cents }) => cents), [179900, 169900, 189900]);
+});
+
+test("washer quotes allow a leading built-in dispenser description with liquid volume", async () => {
+  const common = { platform: "tb", synced_at: "2026-12-03T18:02:00.000Z" };
+  const fetchCatalog = async () => Response.json({ result: { structuredContent: { items: [
+    { ...common, title: "500ml洗衣液自动投放盒，海尔10KG滚筒洗衣机", price_final: 6980,
+      detail_url: "https://yuantoutao.com/p/tb/standalone-dispenser" },
+    { ...common, title: "内置洗衣液自动投放盒500ml，海尔10KG滚筒洗衣机", price_final: 199900,
+      detail_url: "https://yuantoutao.com/p/tb/washer-with-built-in-dispenser" },
+    { ...common, title: "自带500ml洗衣液自动投放盒，海尔10KG滚筒洗衣机", price_final: 189900,
+      detail_url: "https://yuantoutao.com/p/tb/washer-with-volume-first" },
+    { ...common, title: "内置智能 0.5 升的洗衣液投放盒，10KG滚筒洗衣机", price_final: 179900,
+      detail_url: "https://yuantoutao.com/p/tb/washer-with-volume-in-liters" },
+  ] } } });
+  const machines = await searchPublicShoppingPrices("洗衣机", fetchCatalog);
+  assert.deepEqual(machines.map(({ cents }) => cents), [199900, 189900, 179900]);
 });
 
 test("creates, joins and hashes a household access code", async () => {

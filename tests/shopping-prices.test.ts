@@ -181,3 +181,17 @@ test("an explicitly rejected catalog configuration is never offered as a fallbac
   if (base.kind === "model") assert.deepEqual(base.prices.map(({ spec, cents }) => [spec, cents]), [["水箱版", 244900]]);
   assert.equal(lookupShoppingPrices("不要石头 G20 水箱版的，想买米家扫拖机器人5 Pro 水箱版").kind, "model");
 });
+
+test("rejected features and dimensions exclude the corresponding options", () => {
+  for (const [prompt, cents] of [
+    ["Apple Watch SE 3 不要蜂窝版", 199900],
+    ["Apple Watch SE 3，不要蜂窝网络版的", 199900],
+    ["空气炸锅，不要5L", 44900],
+    ["空气炸锅不要5升", 44900],
+  ] as const) {
+    const result = lookupShoppingPrices(prompt);
+    assert.notEqual(result.kind, "missing", prompt);
+    if (result.kind !== "missing") assert.deepEqual(result.prices.map((price) => price.cents), [cents], prompt);
+  }
+  assert.equal(lookupShoppingPrices("米家空气炸锅 N1 不要5L").kind, "missing");
+});

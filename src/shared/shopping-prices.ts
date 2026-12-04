@@ -69,9 +69,10 @@ const measurePattern = /(?<![\d.])(?:(\d+(?:\.\d+)?)(?:\s*(?:厘米|cm))?\s*[x×
 const measureUnits: Record<string, string> = { 英寸: "in", 寸: "in", 厘米: "cm", 升: "l", 公斤: "kg", 千克: "kg" };
 const measurements = (input: string) => Array.from(input.matchAll(measurePattern), ([, width, length, amount, unit]) =>
   width ? Number(width) + "x" + Number(length) : Number(amount) + (measureUnits[unit.toLowerCase()] ?? unit.toLowerCase()));
-const requiredFeatures = /蜂窝|洗烘|(?:[248]k)(?![a-z0-9])|不粘(?:涂层)?/gi;
+const requiredFeatures = /蜂窝|洗烘|(?:[248]k)(?![a-z0-9])|不粘/gi;
+type SpecFilter = (spec: string) => boolean;
 
-function priceOptions(product: Product, requested: string, examples: boolean, excludedSpecs: readonly RegExp[]): ShoppingPrice[] {
+function priceOptions(product: Product, requested: string, examples: boolean, excludedSpecs: readonly SpecFilter[]): ShoppingPrice[] {
   const storageRequested = [...new Set(Array.from(requested.matchAll(storagePattern), ([, amount, unit]) => amount + unit + "b"))];
   const sizes = measurements(requested);
   const features = requested.match(requiredFeatures) ?? [];
@@ -80,7 +81,7 @@ function priceOptions(product: Product, requested: string, examples: boolean, ex
     return (storageRequested.length === 0 || (storageRequested.length === 1 && storage === storageRequested[0])) &&
       sizes.every((size) => dimensions.includes(size)) &&
       features.every((feature) => spec.toLowerCase().includes(feature)) &&
-      !excludedSpecs.some((excluded) => excluded.test(spec));
+      !excludedSpecs.some((excluded) => excluded(spec));
   });
   return (examples ? eligible.slice(0, 1) : eligible).map(({ spec, yuan }) => ({
     item: product.name,
@@ -112,6 +113,8 @@ const inlineExclusions = alternateConfigurations.map(({ catalogSpec }) => ({
   catalogSpec,
   text: new RegExp(afterNegation + "(?:" + catalogSpec.source + ")", "g"),
 }));
+const modifierExclusion = new RegExp(afterNegation + "(" + measurePattern.source + "|" + requiredFeatures.source + ")" +
+  "(?:网络|涂层)?(?:版|款)?(?:的(?=\\s*$))?", "g");
 
 const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
 const variantAfterStorage = /^\s*(?:pro(?:\s*max)?|max|plus|ultra|mini|air|lite|se|e)(?![a-z0-9])/;
@@ -140,7 +143,12 @@ function requestedProductText(prompt: string) {
   const wanted: string[] = [];
   const variantOnly: { text: string; catalogSpec: RegExp }[] = [];
   const withoutCase = new Set<Product>();
-  const excludedOptions: { named: Product[]; spec: RegExp }[] = [];
+  const excludedOptions: { named: Product[]; excludes: SpecFilter }[] = [];
+  const stripRejectedModifiers = (clause: string, named: Product[]) => clause.replace(modifierExclusion, (_, modifier: string) => {
+    const [size] = measurements(modifier);
+    excludedOptions.push({ named, excludes: (spec) => size ? measurements(spec).includes(size) : spec.toLowerCase().includes(modifier) });
+    return " ";
+  }).trim();
   for (const part of prompt.normalize("NFKC").toLowerCase().split(/[,。;!?、\n]+|而是|改买/)) {
     const clause = part.trim();
     if (!clause) continue;
@@ -150,9 +158,10 @@ function requestedProductText(prompt: string) {
       let remaining = clause;
       for (const { catalogSpec, text } of inlineExclusions) {
         const cleaned = remaining.replace(text, " ").trim();
-        if (cleaned !== remaining) excludedOptions.push({ named, spec: catalogSpec });
+        if (cleaned !== remaining) excludedOptions.push({ named, excludes: (spec) => catalogSpec.test(spec) });
         remaining = cleaned;
       }
+      remaining = stripRejectedModifiers(remaining, named);
       if (remaining) wanted.push(remaining);
       continue;
     }
@@ -160,11 +169,12 @@ function requestedProductText(prompt: string) {
     const rejectedConfiguration = alternateConfigurations.find(({ catalogSpec }) => catalogSpec.test(detail));
     if (rejectedConfiguration) {
       const spec = rejectedConfiguration.catalogSpec;
-      if (named.length || isOnlyConfiguration(detail, spec)) excludedOptions.push({ named, spec });
+      if (named.length || isOnlyConfiguration(detail, spec)) excludedOptions.push({ named, excludes: (option) => spec.test(option) });
       continue;
     }
     if (!named.length) {
-      wanted.push(clause);
+      if (clause.replace(modifierExclusion, "").trim()) wanted.push(clause);
+      else stripRejectedModifiers(clause, named);
       continue;
     }
     if (bundleParts.test(detail)) {
@@ -181,7 +191,7 @@ function requestedProductText(prompt: string) {
   const useAlternate = variantOnly.length === 1 && wanted.every((clause) => isOnlyConfiguration(clause, alternate.catalogSpec));
   const text = useAlternate ? alternate.text : wanted.join(", ");
   const specsExcludedFor = (product: Product) => excludedOptions.filter(({ named }) => !named.length || named.includes(product))
-    .map(({ spec }) => spec);
+    .map(({ excludes }) => excludes);
   return { text, withoutCase, specsExcludedFor };
 }
 

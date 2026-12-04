@@ -9,7 +9,7 @@ const automaticDispensing = /洗衣液\s*(?:(?:自动|智能|精准)\s*)?投放|
 const detergentPackaging = /补充装|补充包|替换装|袋装|瓶装|洗衣机专用/;
 const packageSize = /\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z])|瓶|袋|盒)/i;
 const dispenserCompartment = /(?:投放|储液|洗衣液)(?:盒|仓|槽)/;
-const washerLoad = /\d+(?:\.\d+)?kg\s*(?:全自动|滚筒|波轮|变频|洗烘|\s)*洗衣机|洗衣机\s*\d+(?:\.\d+)?kg/;
+const washerLoad = /\d+(?:\.\d+)?kg(?:全自动|滚筒|波轮|变频|洗烘|\s)*洗衣机|洗衣机\s*\d+(?:\.\d+)?kg/;
 const washerPart = /替换|更换|配件|拆机|单卖|适配|适用.*洗衣机|洗衣机通用/;
 const units: Readonly<Record<string, string>> = { 升: "l", 公斤: "kg", 千克: "kg", 英寸: "in", 寸: "in", 厘米: "cm" };
 

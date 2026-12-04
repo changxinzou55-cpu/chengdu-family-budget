@@ -219,7 +219,7 @@ test("washing machine searches exclude cleaning supplies unless requested", asyn
   assert.deepEqual(drawer.map(({ cents }) => cents), [3980, 6880]);
 });
 
-test("washer dispenser listings distinguish appliance compatibility from app compatibility", async () => {
+test("washer dispenser listings distinguish appliance compatibility from app and audience descriptions", async () => {
   const common = { platform: "tb", synced_at: "2026-12-03T18:02:00.000Z" };
   const fetchCatalog = async () => Response.json({ result: { structuredContent: { items: [
     { ...common, title: "洗衣液盒，适配，海尔10KG滚筒洗衣机", price_final: 3980,
@@ -228,9 +228,15 @@ test("washer dispenser listings distinguish appliance compatibility from app com
       detail_url: "https://yuantoutao.com/p/tb/smart-washer" },
     { ...common, title: "兼容米家APP，洗衣液盒，适用，10KG滚筒洗衣机", price_final: 4980,
       detail_url: "https://yuantoutao.com/p/tb/smart-drawer" },
+    { ...common, title: "适合小户型，10KG滚筒洗衣机自动投放盒500ml", price_final: 169900,
+      detail_url: "https://yuantoutao.com/p/tb/small-home-washer" },
+    { ...common, title: "适合三口之家，10KG滚筒洗衣机自动投放盒", price_final: 189900,
+      detail_url: "https://yuantoutao.com/p/tb/family-washer" },
+    { ...common, title: "洗衣液盒，适配海尔，10KG滚筒洗衣机", price_final: 6980,
+      detail_url: "https://yuantoutao.com/p/tb/comma-brand-drawer" },
   ] } } });
   const machines = await searchPublicShoppingPrices("洗衣机", fetchCatalog);
-  assert.deepEqual(machines.map(({ cents }) => cents), [179900]);
+  assert.deepEqual(machines.map(({ cents }) => cents), [179900, 169900, 189900]);
 });
 
 test("creates, joins and hashes a household access code", async () => {

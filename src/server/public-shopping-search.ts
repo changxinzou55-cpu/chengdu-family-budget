@@ -6,7 +6,9 @@ const relatedProducts = /喷油壶|喷油瓶|杯垫|滤芯|保护壳|保护套|�
 const washerCleaner = /清洗剂|清洁剂|清洁粉|清洗片|泡腾片|除垢剂|养护液/;
 const laundryDetergent = /洗衣液|洗衣凝珠/;
 const automaticDispensing = /洗衣液\s*(?:(?:自动|智能|精准)\s*)?投放|投放\s*洗衣液/g;
-const detergentPackaging = /补充装|补充包|替换装|袋装|瓶装|洗衣机专用|\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z])|瓶|袋|盒)/i;
+const detergentPackaging = /补充装|补充包|替换装|袋装|瓶装|洗衣机专用/;
+const packageSize = /\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z])|瓶|袋|盒)/i;
+const dispenserCapacity = /(?:投放|储液|洗衣液)(?:盒|仓|槽)\s*(?:容量\s*)?[:：]?\s*\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z]))/gi;
 const units: Readonly<Record<string, string>> = { 升: "l", 公斤: "kg", 千克: "kg", 英寸: "in", 寸: "in", 厘米: "cm" };
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -35,8 +37,11 @@ function detailUrl(value: unknown): string | null {
 }
 
 function isLaundryDetergentListing(title: string): boolean {
-  return laundryDetergent.test(title) &&
-    (detergentPackaging.test(title) || laundryDetergent.test(title.replace(automaticDispensing, "")));
+  if (!laundryDetergent.test(title)) return false;
+  if (detergentPackaging.test(title)) return true;
+  const withoutDispenserCapacity = title.replace(dispenserCapacity, "投放");
+  return packageSize.test(withoutDispenserCapacity) ||
+    laundryDetergent.test(withoutDispenserCapacity.replace(automaticDispensing, ""));
 }
 
 export async function searchPublicShoppingPrices(query: string, fetcher: typeof fetch = fetch): Promise<ShoppingPrice[]> {

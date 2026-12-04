@@ -196,9 +196,11 @@ test("washing machine searches exclude cleaning supplies unless requested", asyn
       detail_url: "https://yuantoutao.com/p/tb/refill" },
     { ...common, title: "滚筒洗衣机洗衣液智能投放 500ml", price_final: 1990,
       detail_url: "https://yuantoutao.com/p/tb/detergent-by-volume" },
+    { ...common, title: "10KG滚筒洗衣机洗衣液自动投放盒容量500ml", price_final: 179900,
+      detail_url: "https://yuantoutao.com/p/tb/dispenser-volume" },
   ] } } });
   const machines = await searchPublicShoppingPrices("洗衣机", fetchCatalog);
-  assert.deepEqual(machines.map(({ cents }) => cents), [169900, 159900]);
+  assert.deepEqual(machines.map(({ cents }) => cents), [169900, 159900, 179900]);
   const cleaners = await searchPublicShoppingPrices("洗衣机清洗剂", fetchCatalog);
   assert.deepEqual(cleaners.map(({ cents }) => cents), [790]);
   const tablets = await searchPublicShoppingPrices("洗衣机清洗片", fetchCatalog);

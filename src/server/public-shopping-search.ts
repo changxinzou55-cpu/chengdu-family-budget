@@ -6,6 +6,7 @@ const relatedProducts = /喷油壶|喷油瓶|杯垫|滤芯|保护壳|保护套|�
 const washerCleaner = /清洗剂|清洁剂|清洁粉|清洗片|泡腾片|除垢剂|养护液/;
 const laundryDetergent = /洗衣液|洗衣凝珠/;
 const automaticDispensing = /洗衣液\s*(?:(?:自动|智能|精准)\s*)?投放|投放\s*洗衣液/g;
+const detergentPackaging = /补充装|补充包|替换装|袋装|瓶装|洗衣机专用|\d+(?:\.\d+)?\s*(?:ml|毫升|升|l(?![a-z])|瓶|袋|盒)/i;
 const units: Readonly<Record<string, string>> = { 升: "l", 公斤: "kg", 千克: "kg", 英寸: "in", 寸: "in", 厘米: "cm" };
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
@@ -31,6 +32,11 @@ function detailUrl(value: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+function isLaundryDetergentListing(title: string): boolean {
+  return laundryDetergent.test(title) &&
+    (detergentPackaging.test(title) || laundryDetergent.test(title.replace(automaticDispensing, "")));
 }
 
 export async function searchPublicShoppingPrices(query: string, fetcher: typeof fetch = fetch): Promise<ShoppingPrice[]> {
@@ -71,7 +77,7 @@ export async function searchPublicShoppingPrices(query: string, fetcher: typeof 
         (item.match(relatedProducts) ?? []).some((product) => !query.includes(product))) continue;
     if (query.includes("洗衣机")) {
       if ((washerCleaner.test(item) && !washerCleaner.test(query)) ||
-          (laundryDetergent.test(item.replace(automaticDispensing, "")) && !laundryDetergent.test(query))) continue;
+          (isLaundryDetergentListing(normalize(item)) && !laundryDetergent.test(query))) continue;
     }
     prices.set(url, {
       item: item.slice(0, 120), spec: "淘宝 · 目录参考价",

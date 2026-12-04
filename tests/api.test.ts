@@ -192,6 +192,10 @@ test("washing machine searches exclude cleaning supplies unless requested", asyn
       detail_url: "https://yuantoutao.com/p/tb/auto-dispensing" },
     { ...common, title: "洗衣机专用低泡洗衣液家用", price_final: 2990,
       detail_url: "https://yuantoutao.com/p/tb/detergent" },
+    { ...common, title: "滚筒洗衣机自动投放洗衣液补充装 2L", price_final: 3990,
+      detail_url: "https://yuantoutao.com/p/tb/refill" },
+    { ...common, title: "滚筒洗衣机洗衣液智能投放 500ml", price_final: 1990,
+      detail_url: "https://yuantoutao.com/p/tb/detergent-by-volume" },
   ] } } });
   const machines = await searchPublicShoppingPrices("洗衣机", fetchCatalog);
   assert.deepEqual(machines.map(({ cents }) => cents), [169900, 159900]);
@@ -199,6 +203,8 @@ test("washing machine searches exclude cleaning supplies unless requested", asyn
   assert.deepEqual(cleaners.map(({ cents }) => cents), [790]);
   const tablets = await searchPublicShoppingPrices("洗衣机清洗片", fetchCatalog);
   assert.deepEqual(tablets.map(({ cents }) => cents), [1190]);
+  const refill = await searchPublicShoppingPrices("洗衣液补充装", fetchCatalog);
+  assert.deepEqual(refill.map(({ cents }) => cents), [3990]);
 });
 
 test("creates, joins and hashes a household access code", async () => {

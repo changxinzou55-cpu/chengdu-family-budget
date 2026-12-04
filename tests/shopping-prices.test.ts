@@ -210,3 +210,11 @@ test("a rejected comparison size applies to the model that precedes it", () => {
   if (result.kind === "model") assert.deepEqual(result.prices.map(({ cents }) => cents), [19900, 44900]);
   assert.equal(lookupShoppingPrices("不要 iPhone 16 和 iPhone 17").kind, "missing");
 });
+
+test("apply an explicitly shared specification to every comparison model", () => {
+  for (const prompt of ["iPhone 17 和 iPhone 16 都要128GB", "iPhone 17，iPhone 16，两款均为128GB"]) {
+    const result = lookupShoppingPrices(prompt);
+    assert.equal(result.kind, "model", prompt);
+    if (result.kind === "model") assert.deepEqual(result.prices.map(({ item, spec }) => [item, spec]), [["iPhone 16", "128GB"]], prompt);
+  }
+});

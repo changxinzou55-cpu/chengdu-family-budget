@@ -123,6 +123,7 @@ const modifierExclusion = new RegExp(afterNegation + "(" + measurePattern.source
 const storagePattern = /(\d{1,4})\s*([gt])b?(?![a-z0-9])/gi;
 const variantAfterStorage = /^\s*(?:pro(?:\s*max)?|max|plus|ultra|mini|air|lite|se|e)(?![a-z0-9])/;
 const comparisonBreak = /对比|比较|和|与|\bvs\b/;
+const sharedConfiguration = /(?:两(?:款|台|部)\s*)?(?<!成)(?:都|均)\s*(?=(?:(?:想|只)?要|选|用|是|为|不要|不带|不含|\d))/;
 
 function matchingProducts(input: string) {
   // A capacity can appear inside the model name, but must not join it to an adjacent amount.
@@ -154,7 +155,12 @@ function requestedProductText(prompt: string) {
     excludedOptions.push({ named, excludes: (spec) => size ? measurements(spec).includes(size) : spec.toLowerCase().includes(modifier) });
     return " ";
   }).trim();
-  const parts = prompt.normalize("NFKC").toLowerCase().split(/[,。;!?、\n]+|而是|改买/);
+  const normalized = prompt.normalize("NFKC").toLowerCase();
+  const multipleModels = matchingProducts(normalized).length > 1;
+  const parts = normalized.split(/[,。;!?、\n]+|而是|改买/).flatMap((part) => {
+    const shared = multipleModels && sharedConfiguration.exec(part);
+    return shared ? [part.slice(0, shared.index), part.slice(shared.index + shared[0].length)] : [part];
+  });
   const clauses = parts.flatMap((part) => {
     if (rejectedProduct.test(part.trim())) return [part];
     const segments = part.split(comparisonBreak);

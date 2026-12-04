@@ -104,12 +104,13 @@ export function ShoppingPlan({ loadReference, searchOnline }: {
       const show = (online: OnlinePriceResult | null) => {
         if (!controller.signal.aborted) setSearchResult({ request: priceRequest, local, online });
       };
-      if (!shoppingSearchTerms(priceRequest.prompt)) {
+      const terms = shoppingSearchTerms(priceRequest.prompt);
+      if (!terms) {
         show({ status: "ok", prices: [] });
         return;
       }
       show(null);
-      void searchOnline(priceRequest.prompt, controller.signal).then(show).catch(() => show({ status: "unavailable" }));
+      void searchOnline(terms, controller.signal).then(show).catch(() => show({ status: "unavailable" }));
     }, priceRequest.immediate ? 0 : 750);
     return () => {
       window.clearTimeout(timer);

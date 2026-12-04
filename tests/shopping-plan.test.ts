@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateShoppingPlan, taobaoSearchUrl, type ShoppingPlanFields } from "../src/shared/shopping-plan";
+import { calculateShoppingPlan, shoppingSearchTerms, taobaoSearchUrl, type ShoppingPlanFields } from "../src/shared/shopping-plan";
 
 const fields: ShoppingPlanFields = {
   item: "降噪耳机", price: "3200.01", income: "8000", spending: "6400", saved: "300", reserve: "600", deadline: "2",
@@ -42,4 +42,14 @@ test("Taobao navigation encodes arbitrary text as one query parameter on the off
   assert.deepEqual([...url.searchParams], [["q", term.trim()]]);
   assert.equal(url.hash, "");
   assert.equal(taobaoSearchUrl(" "), null);
+});
+
+test("removes financial amounts from the search term without dropping the product", () => {
+  for (const [prompt, terms] of [
+    ["石头 G20，月薪8000元", "石头 G20"],
+    ["工资8,000元，想买一台空气炸锅", "空气炸锅"],
+    ["预算2000元，米家空气炸锅 N1", "米家空气炸锅 N1"],
+    ["我想买石头 G20，多少钱？月收入8000", "石头 G20"],
+    ["月收入8000，预算2000元", ""],
+  ]) assert.equal(shoppingSearchTerms(prompt), terms, prompt);
 });

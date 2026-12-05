@@ -389,6 +389,41 @@ test("domestic services work across budgets and expense CRUD while existing cate
   for (const label of ["家政服务", "休闲娱乐", "人情礼金"]) assert.ok(text.includes(label));
 });
 
+test("an older settings page cannot erase an existing domestic-service budget", async () => {
+  const env = await environment();
+  const { accessCode } = await createHousehold(env);
+  const loaded = await jsonRequest(env, "/api/household", auth(accessCode));
+  const settings = loaded.payload.household;
+  const oldAllocations = Object.fromEntries(
+    Object.entries(settings.allocations).filter(([id]) => id !== "housekeeping"),
+  );
+  const currentAllocations = { ...settings.allocations, groceries: settings.allocations.groceries - 10, housekeeping: 10 };
+  const updated = await jsonRequest(env, "/api/household", {
+    ...auth(accessCode, { ...settings, allocations: currentAllocations }), method: "PUT",
+  });
+  assert.equal(updated.response.status, 200);
+
+  const stale = await jsonRequest(env, "/api/household", {
+    ...auth(accessCode, { ...settings, name: "旧页面改名", allocations: oldAllocations }), method: "PUT",
+  });
+  assert.equal(stale.response.status, 409);
+  assert.match(stale.payload.error, /刷新/);
+  const preserved = await jsonRequest(env, "/api/household", auth(accessCode));
+  assert.equal(preserved.payload.household.name, settings.name);
+  assert.deepEqual(preserved.payload.household.allocations, currentAllocations);
+
+  const refreshed = await jsonRequest(env, "/api/household", {
+    ...auth(accessCode, { ...preserved.payload.household, name: "刷新后改名" }), method: "PUT",
+  });
+  assert.equal(refreshed.response.status, 200);
+  assert.deepEqual(refreshed.payload.household.allocations, currentAllocations);
+  const cleared = await jsonRequest(env, "/api/household", {
+    ...auth(accessCode, { ...refreshed.payload.household, allocations: settings.allocations }), method: "PUT",
+  });
+  assert.equal(cleared.response.status, 200);
+  assert.equal(cleared.payload.household.allocations.housekeeping, 0);
+});
+
 test("CRUD, duplicate receipt protection and dashboard totals stay household scoped", async () => {
   const env = await environment();
   const first = await createHousehold(env, { monthlyBudget: "1000" });

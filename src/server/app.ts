@@ -79,8 +79,11 @@ function parseHouseholdSize(value: unknown): number {
   return Number(value);
 }
 
-function parseAllocations(value: unknown): Record<Category, number> {
+function parseAllocations(value: unknown, current: Record<Category, number>): Record<Category, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ApiError(400, "分类比例格式不正确");
+  if (!Object.hasOwn(value, "housekeeping") && current.housekeeping > 0) {
+    throw new ApiError(409, "家政预算已更新，请刷新页面后重新保存家庭设置");
+  }
   const input: Record<string, unknown> = { housekeeping: 0, ...value };
   const entries = CATEGORIES.map(({ id }) => {
     const percent = input[id];
@@ -346,7 +349,7 @@ export function createApp(database: Database.Database, searchPrices: ShoppingPri
       const name = textField(input?.name, "家庭名称", 40);
       const householdSize = parseHouseholdSize(input?.householdSize);
       const memberNames = parseMembers(input?.memberNames, householdSize);
-      const allocations = parseAllocations(input?.allocations);
+      const allocations = parseAllocations(input?.allocations, household.allocations);
       const basket = parseBasket(input?.basket);
       const updateHousehold = database.transaction(() => {
         const referencedMembers = database.prepare("SELECT DISTINCT member_name FROM expenses WHERE household_id = ?")

@@ -14,11 +14,13 @@ import {
   getMonthDayCount,
   monthDayMetrics,
   moneyToCents,
+  nextCalendarMonth,
   type BasketItem,
   type Category,
   type Dashboard,
   type Expense,
   type Household,
+  type RecurringExpense,
 } from "../shared/domain";
 import { parseReceiptAmount } from "../shared/receipt-parser";
 import type { OnlinePriceResult } from "../shared/shopping-prices";
@@ -43,6 +45,15 @@ type ExpenseDraft = {
   note: string;
   date: string;
   receiptFingerprint: string | null;
+};
+type RecurringDraft = {
+  id: string;
+  name: string;
+  amount: string;
+  category: Category;
+  memberName: string;
+  dayOfMonth: string;
+  startMonth: string;
 };
 
 const navItems: Array<{ id: Page; label: string; icon: string }> = [
@@ -180,7 +191,9 @@ function App() {
   const [household, setHousehold] = useState<Household | null>(null);
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
   const [month, setMonth] = useState(localMonth);
+  const ledgerDate = useRef(chinaDate());
   const [page, setPage] = useState<Page>("overview");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [celebration, setCelebration] = useState<{ id: number; amount: string; category: string } | null>(null);
@@ -203,11 +216,12 @@ function App() {
       const [home, summary, list] = await Promise.all([
         api<{ household: Household }>("/api/household", code),
         api<{ dashboard: Dashboard }>(`/api/dashboard?month=${encodeURIComponent(month)}`, code),
-        api<{ expenses: Expense[] }>(`/api/expenses?month=${encodeURIComponent(month)}`, code),
+        api<{ expenses: Expense[]; recurringExpenses: RecurringExpense[] }>(`/api/expenses?month=${encodeURIComponent(month)}`, code),
       ]);
       setHousehold(home.household);
       setDashboard(summary.dashboard);
       setExpenses(list.expenses);
+      setRecurringExpenses(list.recurringExpenses);
     } catch (caught) {
       const error = caught as Error & { status?: number };
       if (error.status === 401) {
@@ -222,19 +236,33 @@ function App() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    const refresh = () => { if (document.visibilityState === "visible") void load(); };
+    if (!code) return;
+    const refreshIfVisible = (onlyOnNewDay: boolean) => {
+      if (document.visibilityState !== "visible") return;
+      const today = chinaDate();
+      const previousDate = ledgerDate.current;
+      ledgerDate.current = today;
+      if (onlyOnNewDay && today === previousDate) return;
+      const currentMonth = today.slice(0, 7);
+      if (month === previousDate.slice(0, 7) && month !== currentMonth) setMonth(currentMonth);
+      else void load();
+    };
+    const refresh = () => refreshIfVisible(false);
+    const rollover = window.setInterval(() => refreshIfVisible(true), 60_000);
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     return () => {
+      window.clearInterval(rollover);
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [load]);
+  }, [code, load, month]);
 
   const connect = (nextCode: string, nextHousehold: Household, created: boolean) => {
     localStorage.setItem("rongcheng-family-code", nextCode);
     setCode(nextCode);
     setHousehold(nextHousehold);
+    setRecurringExpenses([]);
     setCodeDialog(created ? nextCode : "");
     setPage("overview");
     setNotice({ kind: "success", text: created ? "家庭已创建。请先保存访问码，再开始记账。" : `已加入「${nextHousehold.name}」` });
@@ -257,7 +285,8 @@ function App() {
   };
 
   const deleteExpense = async (expense: Expense) => {
-    if (!window.confirm(`确定删除「${expense.merchant || CATEGORY_LABELS[expense.category]}」的 ${formatMoney(expense.amountCents)} 记录吗？`)) return;
+    const planNote = expense.isRecurring ? "可在「固定支出」栏管理之后的自动记账。" : "";
+    if (!window.confirm(`确定删除「${expense.merchant || CATEGORY_LABELS[expense.category]}」的 ${formatMoney(expense.amountCents)} 记录吗？${planNote}`)) return;
     try {
       await api(`/api/expenses/${expense.id}`, code, { method: "DELETE" });
       setNotice({ kind: "success", text: "支出记录已删除" });
@@ -265,6 +294,21 @@ function App() {
     } catch (caught) {
       setNotice({ kind: "error", text: caught instanceof Error ? caught.message : "删除失败" });
     }
+  };
+
+  const saveRecurringExpense = async (draft: RecurringDraft, editing: boolean) => {
+    await api(editing ? `/api/recurring-expenses/${draft.id}` : "/api/recurring-expenses", code, {
+      method: editing ? "PUT" : "POST",
+      body: JSON.stringify({ ...draft, dayOfMonth: Number(draft.dayOfMonth) }),
+    });
+    setNotice({ kind: "success", text: editing ? "固定支出已更新" : "固定支出已添加" });
+    await reload();
+  };
+
+  const stopRecurringExpense = async (id: string) => {
+    await api(`/api/recurring-expenses/${id}`, code, { method: "DELETE" });
+    setNotice({ kind: "success", text: "已停止固定支出，历史记录已保留" });
+    await reload();
   };
 
   const updateHousehold = async (next: Household) => {
@@ -302,7 +346,7 @@ function App() {
       <div className="content-wrap"><NoticeBar notice={notice} onClose={() => setNotice(null)} />
         {loading && !dashboard ? <div className="loading-state"><span className="spinner" />正在打开家庭账本…</div> : <div className="page-stage" key={page}>
           {page === "overview" && <OverviewPage month={month} household={household} dashboard={dashboard} expenses={expenses} onPage={setPage} onAdd={() => setExpenseDraft(blankDraft(household))} onEdit={setEditingExpense} onQuickSave={saveExpense} onQuickEdit={(draft) => setExpenseDraft(draft)} />}
-          {page === "expenses" && <ExpensesPage month={month} expenses={expenses} household={household} onAdd={() => setExpenseDraft(blankDraft(household))} onEdit={setEditingExpense} onDelete={deleteExpense} />}
+          {page === "expenses" && <ExpensesPage month={month} expenses={expenses} household={household} onAdd={() => setExpenseDraft(blankDraft(household))} onEdit={setEditingExpense} onDelete={deleteExpense} fixedExpenses={<RecurringExpensesPanel plans={recurringExpenses} memberNames={household.memberNames} onSave={saveRecurringExpense} onStop={stopRecurringExpense} />} />}
           {page === "scan" && <ScanPage household={household} month={month} onSave={async (draft, id) => {
             const expenseMonth = draft.date.slice(0, 7);
             await saveExpense(draft, id);
@@ -598,9 +642,97 @@ function CategoryOptions() {
     <option key={id} value={id}>{label}（{description}）</option>);
 }
 
-function ExpensesPage({ month, expenses, household, onAdd, onEdit, onDelete }: {
+function RecurringExpensesPanel({ plans, memberNames, onSave, onStop }: {
+  plans: RecurringExpense[];
+  memberNames: string[];
+  onSave: (draft: RecurringDraft, editing: boolean) => Promise<void>;
+  onStop: (id: string) => Promise<void>;
+}) {
+  const [editor, setEditor] = useState<{ draft: RecurringDraft; editing: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const editingId = editor?.draft.id;
+  useEffect(() => {
+    if (editingId) nameInput.current?.focus();
+  }, [editingId]);
+  const currentMonth = localMonth();
+  const monthlyTotal = plans.reduce((sum, plan) => sum + plan.amountCents, 0);
+  const change = <K extends keyof RecurringDraft>(field: K, value: RecurringDraft[K]) => {
+    setEditor((current) => current && { ...current, draft: { ...current.draft, [field]: value } });
+  };
+  const open = (plan?: RecurringExpense) => {
+    const draft: RecurringDraft = plan
+      ? { ...plan, amount: String(plan.amountCents / 100), dayOfMonth: String(plan.dayOfMonth), startMonth: "" }
+      : { id: crypto.randomUUID(), name: "", amount: "", category: "housing", memberName: memberNames[0], dayOfMonth: "1", startMonth: nextCalendarMonth(currentMonth) };
+    setError("");
+    setEditor({ draft, editing: Boolean(plan) });
+  };
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editor || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onSave(editor.draft, editor.editing);
+      setEditor(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "保存失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const stop = async (plan: RecurringExpense) => {
+    if (busy || !window.confirm(`停止「${plan.name}」以后月份的自动记账？已到期的记录会保留。`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onStop(plan.id);
+      if (editor?.draft.id === plan.id) setEditor(null);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "停止失败，请重试");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const draft = editor?.draft;
+  return <section className="panel recurring-panel" aria-labelledby="recurring-heading">
+    <div className="recurring-heading">
+      <div><h2 id="recurring-heading">固定支出</h2><p>房租、保姆工资等到期自动记账，计入当月预算。</p></div>
+      <button className="button button-secondary" disabled={busy} onClick={() => open()}><Icon name="plus" size={16} />添加固定支出</button>
+    </div>
+    {draft && <form className="expense-form recurring-form" onSubmit={submit} aria-label={editor.editing ? "编辑固定支出" : "新增固定支出"}>
+      <fieldset className="recurring-fields" disabled={busy}>
+        <label>项目名称<input ref={nameInput} value={draft.name} onChange={(event) => change("name", event.target.value)} placeholder="如：房租" maxLength={60} required /></label>
+        <label>每月金额（元）<input type="number" min="0.01" max="1000000" step="0.01" value={draft.amount} onChange={(event) => change("amount", event.target.value)} required /></label>
+        <label>支出分类<select value={draft.category} onChange={(event) => change("category", event.target.value as Category)}><CategoryOptions /></select></label>
+        <label>家庭成员<select value={draft.memberName} onChange={(event) => change("memberName", event.target.value)}>{memberNames.map((name) => <option key={name}>{name}</option>)}</select></label>
+        <label>每月记账日<input type="number" min="1" max="31" step="1" value={draft.dayOfMonth} onChange={(event) => change("dayOfMonth", event.target.value)} required /></label>
+        {!editor.editing && <label>首次记账月份<input type="month" min={currentMonth} max="2100-12" value={draft.startMonth} onChange={(event) => change("startMonth", event.target.value)} required /></label>}
+      </fieldset>
+      <p className="recurring-hint">月份不足所选天数时，在当月最后一天记账。{editor.editing ? "修改只影响尚未记账的支出。" : "选本月且记账日已到时，保存后立即记账。"}</p>
+      <div className="dialog-actions"><button className="button button-secondary" type="button" disabled={busy} onClick={() => { setEditor(null); setError(""); }}>取消</button><button className="button button-primary" disabled={busy}>{editor.editing ? "保存修改" : "添加项目"}</button></div>
+    </form>}
+    {error && <p className="form-error recurring-error" role="alert">{error}</p>}
+    {plans.length > 0 && <>
+      <p className="recurring-total">每月固定支出 <strong>{formatMoney(monthlyTotal)}</strong></p>
+      <ul className="recurring-list">{plans.map((plan) => <li key={plan.id}>
+        <div className="recurring-plan"><strong>{plan.name}</strong><span>{CATEGORY_LABELS[plan.category]} · {plan.memberName} · 每月 {plan.dayOfMonth} 日</span><span>下次 {plan.nextDate}</span></div>
+        <strong className="recurring-amount">{formatMoney(plan.amountCents)}</strong>
+        <div className="recurring-actions">
+          <button className="icon-button" aria-label={`编辑 ${plan.name}`} disabled={busy} onClick={() => open(plan)}><Icon name="edit" size={16} /></button>
+          <button className="text-button" aria-label={`停止 ${plan.name}`} disabled={busy} onClick={() => void stop(plan)}>停止</button>
+        </div>
+      </li>)}</ul>
+    </>}
+  </section>;
+}
+
+function ExpensesPage({ month, expenses, household, onAdd, onEdit, onDelete, fixedExpenses }: {
   month: string; expenses: Expense[]; household: Household; onAdd: () => void;
   onEdit: (expense: Expense) => void; onDelete: (expense: Expense) => void;
+  fixedExpenses: ReactNode;
 }) {
   const total = expenses.reduce((sum, expense) => sum + expense.amountCents, 0);
   const [filter, setFilter] = useState<"all" | Category>("all");
@@ -613,6 +745,7 @@ function ExpensesPage({ month, expenses, household, onAdd, onEdit, onDelete }: {
   }, [filtered]);
   return <>
     <PageTitle eyebrow="LEDGER · EXPENSES" title="每一笔，都有迹可循。" note={`${month.replace("-", "年")}月 · ${expenses.length} 笔支出 · 共 ${formatMoney(total)}`} right={<button className="button button-primary" onClick={onAdd}><Icon name="plus" size={17} />记一笔</button>} />
+    {fixedExpenses}
     <section className="panel expenses-panel"><div className="expense-filter-bar"><div className="filter-group"><label>分类<select value={filter} onChange={(event) => setFilter(event.target.value as "all" | Category)}><option value="all">全部分类</option><CategoryOptions /></select></label><label>成员<select value={memberFilter} onChange={(event) => setMemberFilter(event.target.value)}><option value="all">所有成员</option>{household.memberNames.map((name) => <option key={name}>{name}</option>)}</select></label></div><div className="expense-summary-mini"><span>筛选结果</span><strong>{formatMoney(filtered.reduce((sum, expense) => sum + expense.amountCents, 0))}</strong></div></div>
       {byDate.length ? <div className="dated-expenses">{byDate.map(([date, list], groupIdx) => <div className="date-group" key={date} style={{ animationDelay: `${Math.min(groupIdx, 6) * 55}ms` }}><div className="date-group-heading"><span>{formatDateLong(date)}</span><span>{formatMoney(list.reduce((sum, item) => sum + item.amountCents, 0))}</span></div>{list.map((expense) => <ExpenseRow key={expense.id} expense={expense} onEdit={onEdit} onDelete={onDelete} />)}</div>)}</div> : <div className="large-empty"><span className="empty-circle-icon"><Icon name="list" size={24} /></span><h3>{expenses.length ? "没有符合筛选条件的支出" : "这个月还没有支出"}</h3><p>{expenses.length ? "换个分类或成员看看。" : "先记下第一笔，之后的家庭开销会按时间整理在这里。"}</p>{!expenses.length && <button className="button button-primary" onClick={onAdd}><Icon name="plus" size={16} />添加支出</button>}</div>}
     </section>
@@ -621,7 +754,7 @@ function ExpensesPage({ month, expenses, household, onAdd, onEdit, onDelete }: {
 }
 
 function ExpenseRow({ expense, compact = false, onEdit, onDelete }: { expense: Expense; compact?: boolean; onEdit: (expense: Expense) => void; onDelete?: (expense: Expense) => void }) {
-  return <div className={`expense-row ${compact ? "compact" : ""}`}><div className={`category-icon category-${expense.category}`}>{categoryIcon(expense.category)}</div><div className="expense-row-main"><strong>{expense.merchant || CATEGORY_LABELS[expense.category]}</strong><span>{compact ? `${CATEGORY_LABELS[expense.category]} · ${expense.memberName}` : `${CATEGORY_LABELS[expense.category]} · ${expense.memberName}${expense.note ? ` · ${expense.note}` : ""}`}</span></div><div className="expense-row-date">{compact ? formatDateShort(expense.date) : formatDateShort(expense.date)}</div><strong className="expense-row-amount">−{formatMoney(expense.amountCents)}</strong><div className="row-actions"><button className="icon-button" aria-label="编辑支出" onClick={() => onEdit(expense)}><Icon name="edit" size={16} /></button>{onDelete && <button className="icon-button delete-button" aria-label="删除支出" onClick={() => onDelete(expense)}><Icon name="trash" size={16} /></button>}</div></div>;
+  return <div className={`expense-row ${compact ? "compact" : ""}`}><div className={`category-icon category-${expense.category}`}>{categoryIcon(expense.category)}</div><div className="expense-row-main"><strong>{expense.merchant || CATEGORY_LABELS[expense.category]}</strong><span>{expense.isRecurring ? "固定支出 · " : ""}{CATEGORY_LABELS[expense.category]} · {expense.memberName}{!compact && expense.note ? ` · ${expense.note}` : ""}</span></div><div className="expense-row-date">{formatDateShort(expense.date)}</div><strong className="expense-row-amount">−{formatMoney(expense.amountCents)}</strong><div className="row-actions"><button className="icon-button" aria-label="编辑支出" onClick={() => onEdit(expense)}><Icon name="edit" size={16} /></button>{onDelete && <button className="icon-button delete-button" aria-label="删除支出" onClick={() => onDelete(expense)}><Icon name="trash" size={16} /></button>}</div></div>;
 }
 
 function ExpenseModal({ household, expense, draft, onClose, onSave }: {

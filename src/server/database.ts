@@ -40,11 +40,30 @@ export function openDatabase(filename?: string): Database.Database {
       note TEXT NOT NULL DEFAULT '',
       spent_on TEXT NOT NULL,
       receipt_fingerprint TEXT,
+      is_recurring INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS expenses_household_month ON expenses(household_id, spent_on);
     CREATE UNIQUE INDEX IF NOT EXISTS expenses_unique_receipt
       ON expenses(household_id, receipt_fingerprint) WHERE receipt_fingerprint IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS recurring_expenses (
+      id TEXT PRIMARY KEY,
+      household_id TEXT NOT NULL REFERENCES households(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      amount_cents INTEGER NOT NULL,
+      category TEXT NOT NULL,
+      member_name TEXT NOT NULL,
+      day_of_month INTEGER NOT NULL CHECK (day_of_month BETWEEN 1 AND 31),
+      next_month TEXT NOT NULL,
+      stopped INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS recurring_expenses_household_month ON recurring_expenses(household_id, next_month) WHERE stopped = 0;
   `);
+  database.transaction(() => {
+    const columns = database.pragma("table_info(expenses)") as { name: string }[];
+    if (!columns.some(({ name }) => name === "is_recurring")) {
+      database.exec("ALTER TABLE expenses ADD COLUMN is_recurring INTEGER NOT NULL DEFAULT 0");
+    }
+  }).immediate();
   return database;
 }

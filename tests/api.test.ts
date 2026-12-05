@@ -1,6 +1,7 @@
 import test, { afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
+import { randomUUID } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -16,10 +17,10 @@ import { DEFAULT_ALLOCATIONS } from "../src/shared/domain";
 type Environment = { baseUrl: string; database: Database.Database; server: Server; directory: string };
 const environments: Environment[] = [];
 
-async function environment(database?: Database.Database, searchPrices?: ShoppingPriceSearch): Promise<Environment> {
+async function environment(database?: Database.Database, searchPrices?: ShoppingPriceSearch, now?: () => Date): Promise<Environment> {
   const directory = await mkdtemp(path.join(os.tmpdir(), "chengdu-family-budget-"));
   const db = database ?? openDatabase(path.join(directory, "ledger.sqlite"));
-  const server = createServer(createApp(db, searchPrices));
+  const server = createServer(createApp(db, searchPrices, now));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   assert.ok(address && typeof address !== "string");
@@ -422,6 +423,121 @@ test("an older settings page cannot erase an existing domestic-service budget", 
   });
   assert.equal(cleared.response.status, 200);
   assert.equal(cleared.payload.household.allocations.housekeeping, 0);
+});
+
+test("monthly fixed expenses post once at the start of the next Chengdu month and count against its budget", async () => {
+  let time = new Date("2026-12-31T15:59:59Z");
+  const env = await environment(undefined, undefined, () => time);
+  const { accessCode } = await createHousehold(env);
+  const { accessCode: otherCode } = await createHousehold(env);
+  const draft = { id: randomUUID(), name: "房租", amount: "2000", category: "housing", memberName: "我", dayOfMonth: 1, startMonth: "2027-01" };
+  const create = (body: unknown, code = accessCode) => jsonRequest(env, "/api/recurring-expenses", { ...auth(code, body), method: "POST" });
+  for (const bad of [{ dayOfMonth: 32 }, { amount: "10.001" }, { memberName: "陌生人" }, { startMonth: "2026-11" }]) {
+    assert.equal((await create({ ...draft, ...bad })).response.status, 400);
+  }
+  const created = await create(draft);
+  assert.equal(created.response.status, 201);
+  assert.equal(created.payload.recurringExpense.nextDate, "2027-01-01");
+  assert.equal((await create(draft)).response.status, 200);
+  assert.equal((await create(draft, otherCode)).response.status, 409);
+  const before = await jsonRequest(env, "/api/expenses?month=2027-01", auth(accessCode));
+  assert.deepEqual(before.payload.expenses, []);
+  assert.equal(before.payload.recurringExpenses.length, 1);
+
+  time = new Date("2026-12-31T16:00:00Z");
+  const [summary, posted] = await Promise.all([
+    jsonRequest(env, "/api/dashboard?month=2027-01", auth(accessCode)),
+    jsonRequest(env, "/api/expenses?month=2027-01", auth(accessCode)),
+  ]);
+  assert.equal(summary.payload.dashboard.expenseCount, 1);
+  assert.equal(summary.payload.dashboard.categoryTotals.housing, 200000);
+  assert.equal(summary.payload.dashboard.remainingCents, 300000);
+  assert.equal(posted.payload.expenses.length, 1);
+  const [expense] = posted.payload.expenses;
+  assert.equal(expense.date, "2027-01-01");
+  assert.equal(expense.isRecurring, true);
+  assert.equal(posted.payload.recurringExpenses[0].nextDate, "2027-02-01");
+  const unrelated = await jsonRequest(env, "/api/expenses?month=2027-01", auth(otherCode));
+  assert.deepEqual(unrelated.payload, { expenses: [], recurringExpenses: [] });
+  const forbiddenEdit = await jsonRequest(env, `/api/recurring-expenses/${draft.id}`, { ...auth(otherCode, draft), method: "PUT" });
+  assert.equal(forbiddenEdit.response.status, 404);
+  await jsonRequest(env, `/api/recurring-expenses/${draft.id}`, { ...auth(otherCode), method: "DELETE" });
+
+  const deleted = await jsonRequest(env, `/api/expenses/${expense.id}`, { ...auth(accessCode), method: "DELETE" });
+  assert.equal(deleted.response.status, 204);
+  const reread = await jsonRequest(env, "/api/expenses?month=2027-01", auth(accessCode));
+  assert.deepEqual(reread.payload.expenses, []);
+  assert.equal(reread.payload.recurringExpenses[0].nextDate, "2027-02-01");
+
+  time = new Date("2027-04-04T01:00:00Z");
+  const exported = await fetch(env.baseUrl + "/api/export.csv", auth(accessCode));
+  const csv = await exported.text();
+  for (const date of ["2027-02-01", "2027-03-01", "2027-04-01"]) assert.match(csv, new RegExp(date));
+  assert.doesNotMatch(csv, /2027-01-01/);
+  assert.equal(csv.split("\r\n").length, 4);
+});
+
+test("fixed expenses catch up across unattended months and edits and stops preserve due records", async () => {
+  let time = new Date("2028-01-29T01:00:00Z");
+  const env = await environment(undefined, undefined, () => time);
+  const { accessCode } = await createHousehold(env);
+  const draft = { id: randomUUID(), name: "保姆工资", amount: "3000", category: "housekeeping", memberName: "家人", dayOfMonth: 31, startMonth: "2028-01" };
+  const created = await jsonRequest(env, "/api/recurring-expenses", { ...auth(accessCode, draft), method: "POST" });
+  assert.equal(created.response.status, 201);
+  const loaded = await jsonRequest(env, "/api/household", auth(accessCode));
+  const invalidMemberChange = await jsonRequest(env, "/api/household", {
+    ...auth(accessCode, { ...loaded.payload.household, memberNames: ["我", "新成员"] }), method: "PUT",
+  });
+  assert.equal(invalidMemberChange.response.status, 409);
+  assert.match(invalidMemberChange.payload.error, /固定支出/);
+
+  time = new Date("2028-03-01T02:00:00Z");
+  const url = `/api/recurring-expenses/${draft.id}`;
+  const edited = await jsonRequest(env, url, { ...auth(accessCode, { ...draft, amount: "3500" }), method: "PUT" });
+  assert.equal(edited.response.status, 200);
+  assert.equal(edited.payload.recurringExpense.nextDate, "2028-03-31");
+
+  time = new Date("2028-04-30T01:00:00Z");
+  const stopped = await jsonRequest(env, url, { ...auth(accessCode), method: "DELETE" });
+  assert.equal(stopped.response.status, 204);
+  const retryStopped = await jsonRequest(env, "/api/recurring-expenses", {
+    ...auth(accessCode, { ...draft, startMonth: "2028-04" }), method: "POST",
+  });
+  assert.equal(retryStopped.response.status, 409);
+
+  time = new Date("2028-06-01T01:00:00Z");
+  const exported = await fetch(env.baseUrl + "/api/export.csv", auth(accessCode));
+  const csv = await exported.text();
+  for (const [date, amount] of [["2028-01-31", "3000.00"], ["2028-02-29", "3000.00"], ["2028-03-31", "3500.00"], ["2028-04-30", "3500.00"]]) {
+    assert.ok(csv.includes(`"${date}","${amount}","家政服务","家人","保姆工资"`));
+  }
+  assert.doesNotMatch(csv, /2028-05/);
+  assert.equal(csv.split("\r\n").length, 5);
+  const latest = await jsonRequest(env, "/api/expenses?month=2028-06", auth(accessCode));
+  assert.deepEqual(latest.payload, { expenses: [], recurringExpenses: [] });
+});
+
+test("an existing database gains fixed expenses without changing older ledger entries", async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "chengdu-family-migration-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filename = path.join(directory, "legacy.sqlite");
+  const previous = openDatabase(filename);
+  previous.exec(`DROP TABLE recurring_expenses;
+    ALTER TABLE expenses DROP COLUMN is_recurring;
+    INSERT INTO households VALUES ('legacy', '旧账本', 'old-hash', '["我"]', 1, 500000, '{}', '[]', '2024-02-29');
+    INSERT INTO expenses (id, household_id, amount_cents, category, member_name, spent_on, created_at)
+    VALUES ('old-expense', 'legacy', 1234, 'groceries', '我', '2024-02-29', '2024-02-29');`);
+  previous.close();
+  for (let opening = 0; opening < 2; opening += 1) {
+    const current = openDatabase(filename);
+    try {
+      assert.deepEqual(current.prepare("SELECT id, amount_cents, is_recurring FROM expenses").all(),
+        [{ id: "old-expense", amount_cents: 1234, is_recurring: 0 }]);
+      assert.deepEqual(current.prepare("SELECT * FROM recurring_expenses").all(), []);
+    } finally {
+      current.close();
+    }
+  }
 });
 
 test("CRUD, duplicate receipt protection and dashboard totals stay household scoped", async () => {

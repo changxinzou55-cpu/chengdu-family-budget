@@ -215,6 +215,24 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 .overview-bottom-cta span:not(.cta-icon) { color: #818a86; font-size: 12px; }
 
 .expenses-panel { padding: 0 20px 16px; }
+.recurring-panel { margin-bottom: 16px; padding: 16px 20px; }
+.recurring-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.recurring-heading h2 { margin: 0; color: var(--ink); font-size: 17px; }
+.recurring-heading p, .recurring-hint { margin: 5px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.recurring-heading .button { flex-shrink: 0; }
+.recurring-form { margin-top: 14px; padding: 14px; border-radius: 7px; background: var(--green-soft); }
+.recurring-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
+.recurring-fields label, .recurring-fields input, .recurring-fields select { min-width: 0; }
+.recurring-error { margin-top: 9px; }
+.recurring-total { display: flex; justify-content: space-between; gap: 12px; margin: 16px 0 0; padding-bottom: 10px; color: var(--muted); font-size: 13px; }
+.recurring-total strong, .recurring-amount { color: var(--green); font-variant-numeric: tabular-nums; }
+.recurring-list { margin: 0; padding: 0; list-style: none; }
+.recurring-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.recurring-plan { display: grid; gap: 3px; overflow-wrap: anywhere; }
+.recurring-plan strong, .recurring-amount { font-size: 13px; }
+.recurring-plan span { color: var(--muted); font-size: 12px; }
+.recurring-actions { display: flex; align-items: center; gap: 4px; }
+.recurring-actions .text-button { padding: 7px; }
 .expense-filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 17px 0; border-bottom: 1px solid var(--line); }
 .filter-group { display: flex; gap: 14px; }
 .filter-group label { display: flex; align-items: center; gap: 7px; color: #858d8d; font-size: 12px; }
@@ -550,6 +568,11 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
   .overview-bottom-cta span:not(.cta-icon) { max-width: 190px; line-height: 1.4; }
   .overview-bottom-cta > .button { min-height: 33px; padding-inline: 8px; font-size: 12px; white-space: nowrap; }
   .expenses-panel { padding-inline: 12px; }
+  .recurring-panel { padding: 13px 12px; }
+  .recurring-heading { align-items: flex-start; }
+  .recurring-heading .button { padding-inline: 8px; }
+  .recurring-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recurring-list li { gap: 6px; }
   .expense-filter-bar { align-items: flex-start; flex-direction: column; gap: 10px; }
   .filter-group { width: 100%; gap: 8px; }
   .filter-group label { flex: 1; display: grid; gap: 4px; }

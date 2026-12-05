@@ -87,6 +87,17 @@ export type Expense = {
   date: string;
   receiptFingerprint: string | null;
   createdAt: string;
+  isRecurring?: boolean;
+};
+
+export type RecurringExpense = {
+  id: string;
+  name: string;
+  amountCents: number;
+  category: Category;
+  memberName: string;
+  dayOfMonth: number;
+  nextDate: string;
 };
 
 export type Dashboard = {
@@ -150,6 +161,15 @@ export function getMonthDayCount(month: string): number {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError("Month must be YYYY-MM");
   const [year, monthNumber] = month.split("-").map(Number);
   return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+}
+
+export function nextCalendarMonth(month: string): string {
+  const [year, monthNumber] = month.split("-").map(Number);
+  return monthNumber === 12 ? `${year + 1}-01` : `${year}-${String(monthNumber + 1).padStart(2, "0")}`;
+}
+
+export function monthlyDueDate(month: string, dayOfMonth: number): string {
+  return `${month}-${String(Math.min(dayOfMonth, getMonthDayCount(month))).padStart(2, "0")}`;
 }
 
 export function chinaDate(date = new Date()): string {

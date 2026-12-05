@@ -34,6 +34,7 @@ import {
   suggestSmartAllocations,
 } from "../shared/smart-assistant";
 import { ShoppingPlan } from "./ShoppingPlan";
+import { createRecurringExpenseId } from "./recurring-expense-id";
 
 type Page = "overview" | "expenses" | "scan" | "budget" | "savings" | "family";
 type Notice = { kind: "success" | "error" | "info"; text: string };
@@ -664,7 +665,7 @@ function RecurringExpensesPanel({ plans, memberNames, onSave, onStop }: {
   const open = (plan?: RecurringExpense) => {
     const draft: RecurringDraft = plan
       ? { ...plan, amount: String(plan.amountCents / 100), dayOfMonth: String(plan.dayOfMonth), startMonth: "" }
-      : { id: crypto.randomUUID(), name: "", amount: "", category: "housing", memberName: memberNames[0], dayOfMonth: "1", startMonth: nextCalendarMonth(currentMonth) };
+      : { id: createRecurringExpenseId(), name: "", amount: "", category: "housing", memberName: memberNames[0], dayOfMonth: "1", startMonth: nextCalendarMonth(currentMonth) };
     setError("");
     setEditor({ draft, editing: Boolean(plan) });
   };

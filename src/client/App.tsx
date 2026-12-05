@@ -593,12 +593,9 @@ function categoryIcon(category: Category) {
   return CATEGORY_ICONS[category];
 }
 
-const categoryGroups = [...new Set(CATEGORIES.map(({ group }) => group))];
-
 function CategoryOptions() {
-  return categoryGroups.map((group) => <optgroup key={group} label={group}>{CATEGORIES
-    .filter((category) => category.group === group)
-    .map(({ id, label }) => <option key={id} value={id}>{label}</option>)}</optgroup>);
+  return CATEGORIES.map(({ id, label, description }) =>
+    <option key={id} value={id}>{label}（{description}）</option>);
 }
 
 function ExpensesPage({ month, expenses, household, onAdd, onEdit, onDelete }: {

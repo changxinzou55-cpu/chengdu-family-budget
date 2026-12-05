@@ -52,6 +52,20 @@ test("quick entry distinguishes utility bills and grocery discounts from goods a
   assert.equal(parseNaturalExpense("婚礼红包 500").category, "gifts");
 });
 
+test("domestic services have their own category in quick entry and receipt suggestions", () => {
+  for (const text of [
+    "保姆工资 6500元", "付住家阿姨 5000元", "月嫂工资 12000元", "育儿嫂工资 7000元",
+    "请钟点工 200元", "小时工 150元", "上门保洁服务 300元", "空调清洗 180元", "家政服务 500元",
+  ]) {
+    assert.equal(parseNaturalExpense(text).category, "housekeeping", text);
+  }
+  assert.equal(inferReceiptDetails("成都家政服务\n上门保洁\n实付金额 300元").category, "housekeeping");
+  assert.equal(parseNaturalExpense("给保姆买纸巾 20元").category, "household");
+  assert.equal(parseNaturalExpense("买奶粉 300元").category, "childcare");
+  assert.equal(parseNaturalExpense("电影票 80元").category, "entertainment");
+  assert.equal(parseNaturalExpense("婚礼随礼 800元").category, "gifts");
+});
+
 test("specific items take precedence over mixed-product supermarket names", () => {
   assert.equal(parseNaturalExpense("在沃尔玛买洗衣机 2600").category, "electronics");
   assert.equal(classifyExpenseText("永辉超市买猫粮").category, "pets");

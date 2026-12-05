@@ -14,6 +14,17 @@ import {
   sumCents,
 } from "../src/shared/domain";
 
+test("expense categories have unique names and distinct leisure, gift and domestic service choices", () => {
+  assert.equal(new Set(CATEGORIES.map(({ id }) => id)).size, CATEGORIES.length);
+  assert.equal(new Set(CATEGORIES.map(({ label }) => label)).size, CATEGORIES.length);
+  const leisureAndGifts = CATEGORIES.filter(({ label }) => /娱乐|礼金/.test(label));
+  assert.deepEqual(leisureAndGifts.map(({ label }) => label), ["休闲娱乐", "人情礼金"]);
+  const housekeeping = CATEGORIES.find(({ id }) => id === "housekeeping");
+  assert.ok(housekeeping);
+  assert.equal(housekeeping.label, "家政服务");
+  assert.match(housekeeping.description, /保姆.*月嫂.*钟点工.*保洁/);
+});
+
 test("money parsing stores exact cents and rejects invalid or out-of-range values", () => {
   assert.equal(moneyToCents("0.01"), 1);
   assert.equal(moneyToCents("99.9"), 9990);

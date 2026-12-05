@@ -11,6 +11,7 @@ import { createTaobaoSearch } from "../src/server/taobao-search";
 import { searchPublicShoppingPrices } from "../src/server/public-shopping-search";
 import type { ShoppingPriceSearch } from "../src/shared/shopping-prices";
 import { stripShoppingFinancialDetails } from "../src/shared/shopping-plan";
+import { DEFAULT_ALLOCATIONS } from "../src/shared/domain";
 
 type Environment = { baseUrl: string; database: Database.Database; server: Server; directory: string };
 const environments: Environment[] = [];
@@ -316,6 +317,7 @@ test("legacy household allocations are preserved and expanded categories can be 
   const { allocations, ...settings } = loaded.payload.household;
   for (const [id, percentage] of Object.entries(legacy)) assert.equal(allocations[id], percentage);
   assert.equal(allocations.pets, 0);
+  assert.equal(allocations.housekeeping, 0);
   const updated = await jsonRequest(env, "/api/household", {
     ...auth(accessCode, { ...settings, allocations: { ...allocations, groceries: 42, pets: 3 } }), method: "PUT",
   });
@@ -332,6 +334,59 @@ test("legacy household allocations are preserved and expanded categories can be 
   const csv = await fetch(env.baseUrl + "/api/export.csv", auth(accessCode));
   assert.equal(csv.status, 200);
   assert.match(await csv.text(), /宠物开销/);
+});
+
+test("domestic services work across budgets and expense CRUD while existing categories retain their records", async () => {
+  const env = await environment();
+  const { household, accessCode } = await createHousehold(env);
+  const legacyAllocations = Object.fromEntries(
+    Object.entries(DEFAULT_ALLOCATIONS).filter(([id]) => id !== "housekeeping"),
+  );
+  env.database.prepare("UPDATE households SET allocations_json = ? WHERE id = ?")
+    .run(JSON.stringify(legacyAllocations), household.id);
+  for (const category of ["entertainment", "gifts"]) {
+    const expense = await jsonRequest(env, "/api/expenses", {
+      ...auth(accessCode, validExpense({ amount: "80", category })), method: "POST",
+    });
+    assert.equal(expense.response.status, 201);
+  }
+
+  const loaded = await jsonRequest(env, "/api/household", auth(accessCode));
+  const settings = loaded.payload.household;
+  assert.deepEqual(settings.allocations, { ...legacyAllocations, housekeeping: 0 });
+  const fromOldPage = await jsonRequest(env, "/api/household", {
+    ...auth(accessCode, { ...settings, allocations: legacyAllocations }), method: "PUT",
+  });
+  assert.equal(fromOldPage.response.status, 200);
+  assert.equal(fromOldPage.payload.household.allocations.housekeeping, 0);
+  const updatedBudget = await jsonRequest(env, "/api/household", {
+    ...auth(accessCode, {
+      ...settings,
+      allocations: { ...settings.allocations, groceries: settings.allocations.groceries - 10, housekeeping: 10 },
+    }), method: "PUT",
+  });
+  assert.equal(updatedBudget.response.status, 200);
+  assert.equal(updatedBudget.payload.household.allocations.housekeeping, 10);
+
+  const draft = validExpense({ amount: "6000", category: "housekeeping", merchant: "", note: "保姆工资" });
+  const created = await jsonRequest(env, "/api/expenses", { ...auth(accessCode, draft), method: "POST" });
+  assert.equal(created.response.status, 201);
+  const edited = await jsonRequest(env, "/api/expenses/" + created.payload.expense.id, {
+    ...auth(accessCode, { ...draft, amount: "6500" }), method: "PUT",
+  });
+  assert.equal(edited.response.status, 200);
+  const listed = await jsonRequest(env, "/api/expenses?month=2024-02", auth(accessCode));
+  assert.equal(listed.payload.expenses.length, 3);
+  assert.equal(listed.payload.expenses.find(({ category }: { category: string }) =>
+    category === "housekeeping").amountCents, 650000);
+  const dashboard = await jsonRequest(env, "/api/dashboard?month=2024-02", auth(accessCode));
+  assert.equal(dashboard.payload.dashboard.categoryTotals.housekeeping, 650000);
+  assert.equal(dashboard.payload.dashboard.categoryTotals.entertainment, 8000);
+  assert.equal(dashboard.payload.dashboard.categoryTotals.gifts, 8000);
+  assert.equal(dashboard.payload.dashboard.totalCents, 666000);
+  const csv = await fetch(env.baseUrl + "/api/export.csv", auth(accessCode));
+  const text = await csv.text();
+  for (const label of ["家政服务", "休闲娱乐", "人情礼金"]) assert.ok(text.includes(label));
 });
 
 test("CRUD, duplicate receipt protection and dashboard totals stay household scoped", async () => {

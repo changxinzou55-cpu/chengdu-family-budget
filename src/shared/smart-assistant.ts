@@ -95,6 +95,14 @@ const KEYWORD_RULES: readonly KeywordRule[] = [
       "理发", "剪头发", "洗衣", "干洗",
     ],
   },
+  {
+    category: "housekeeping",
+    keywords: [
+      "家政服务", "家政", "保姆工资", "保姆费", "保姆", "住家阿姨", "月嫂工资", "月嫂",
+      "育儿嫂工资", "育儿嫂", "育婴师", "钟点工", "小时工", "保洁服务", "保洁费", "保洁",
+      "家电清洗", "空调清洗", "油烟机清洗",
+    ],
+  },
 ];
 
 const KNOWN_MERCHANTS = [

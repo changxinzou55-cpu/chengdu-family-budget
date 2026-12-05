@@ -159,6 +159,7 @@ h1 { margin-bottom: 8px; color: var(--ink); font-family: "Noto Serif SC", "Songt
 .category-dining { background: var(--gold-soft); color: #8c7045; }
 .category-transport { background: #edf1f4; color: #587187; }
 .category-household { background: #f2efed; color: #806e63; }
+.category-housekeeping { background: #e7f1ed; color: #386e5d; }
 .category-utilities { background: #edf3f2; color: #5d807b; }
 .category-medical { background: #f6eeeb; color: #a2695b; }
 .category-other { background: #f1f0ef; color: #777d7b; }

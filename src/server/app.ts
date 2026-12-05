@@ -81,7 +81,7 @@ function parseHouseholdSize(value: unknown): number {
 
 function parseAllocations(value: unknown): Record<Category, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ApiError(400, "分类比例格式不正确");
-  const input = value as Record<string, unknown>;
+  const input: Record<string, unknown> = { housekeeping: 0, ...value };
   const entries = CATEGORIES.map(({ id }) => {
     const percent = input[id];
     if (!Number.isInteger(percent) || Number(percent) < 0 || Number(percent) > 100) {

@@ -1,11 +1,22 @@
 export const CATEGORIES = [
-  { id: "groceries", label: "买菜食材", icon: "◌" },
-  { id: "dining", label: "餐饮外食", icon: "◷" },
-  { id: "transport", label: "交通出行", icon: "↗" },
-  { id: "household", label: "日用家居", icon: "⌂" },
-  { id: "utilities", label: "水电通信", icon: "⌁" },
-  { id: "medical", label: "医疗健康", icon: "+" },
-  { id: "other", label: "其他支出", icon: "⋯" },
+  { id: "groceries", label: "买菜食材", icon: "菜", description: "生鲜、粮油、乳制品" },
+  { id: "dining", label: "餐饮外食", icon: "食", description: "下馆子、外卖、饮品" },
+  { id: "transport", label: "交通出行", icon: "行", description: "公交、打车、养车" },
+  { id: "housing", label: "房租房贷", icon: "住", description: "租金、房贷" },
+  { id: "utilities", label: "水电通信", icon: "用", description: "水电燃气、话费、物业" },
+  { id: "household", label: "日用家居", icon: "家", description: "生活用品、家具" },
+  { id: "housekeeping", label: "家政服务", icon: "洁", description: "保姆、月嫂、钟点工、保洁" },
+  { id: "clothing", label: "服饰鞋包", icon: "衣", description: "衣服、鞋子、箱包" },
+  { id: "electronics", label: "数码家电", icon: "电", description: "手机、电脑、家用电器" },
+  { id: "education", label: "学习教育", icon: "学", description: "学费、培训、书本文具" },
+  { id: "childcare", label: "母婴育儿", icon: "育", description: "奶粉、纸尿裤、托育" },
+  { id: "pets", label: "宠物开销", icon: "宠", description: "宠粮、用品、宠物医疗" },
+  { id: "medical", label: "医疗健康", icon: "健", description: "看病、买药、体检" },
+  { id: "insurance", label: "商业保险", icon: "保", description: "车险、寿险、健康险" },
+  { id: "entertainment", label: "休闲娱乐", icon: "乐", description: "电影、游戏、健身、会员" },
+  { id: "travel", label: "旅游度假", icon: "游", description: "酒店、景区、旅行团" },
+  { id: "gifts", label: "人情礼金", icon: "礼", description: "红包、随礼、送礼" },
+  { id: "other", label: "其他支出", icon: "余", description: "其余零星开销" },
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number]["id"];
@@ -15,14 +26,29 @@ export const CATEGORY_LABELS = Object.fromEntries(
   CATEGORIES.map(({ id, label }) => [id, label]),
 ) as Record<Category, string>;
 
+export const CATEGORY_ICONS = Object.fromEntries(
+  CATEGORIES.map(({ id, icon }) => [id, icon]),
+) as Record<Category, string>;
+
 export const DEFAULT_ALLOCATIONS: Record<Category, number> = {
-  groceries: 45,
-  dining: 15,
-  transport: 10,
-  household: 10,
-  utilities: 10,
+  groceries: 30,
+  dining: 10,
+  transport: 8,
+  housing: 10,
+  utilities: 8,
+  household: 8,
+  housekeeping: 0,
+  clothing: 2,
+  electronics: 2,
+  education: 2,
+  childcare: 2,
+  pets: 1,
   medical: 5,
-  other: 5,
+  insurance: 3,
+  entertainment: 2,
+  travel: 2,
+  gifts: 2,
+  other: 3,
 };
 
 export const DEFAULT_BASKET = [
@@ -61,6 +87,17 @@ export type Expense = {
   date: string;
   receiptFingerprint: string | null;
   createdAt: string;
+  isRecurring?: boolean;
+};
+
+export type RecurringExpense = {
+  id: string;
+  name: string;
+  amountCents: number;
+  category: Category;
+  memberName: string;
+  dayOfMonth: number;
+  nextDate: string;
 };
 
 export type Dashboard = {
@@ -124,6 +161,15 @@ export function getMonthDayCount(month: string): number {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError("Month must be YYYY-MM");
   const [year, monthNumber] = month.split("-").map(Number);
   return new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+}
+
+export function nextCalendarMonth(month: string): string {
+  const [year, monthNumber] = month.split("-").map(Number);
+  return monthNumber === 12 ? `${year + 1}-01` : `${year}-${String(monthNumber + 1).padStart(2, "0")}`;
+}
+
+export function monthlyDueDate(month: string, dayOfMonth: number): string {
+  return `${month}-${String(Math.min(dayOfMonth, getMonthDayCount(month))).padStart(2, "0")}`;
 }
 
 export function chinaDate(date = new Date()): string {

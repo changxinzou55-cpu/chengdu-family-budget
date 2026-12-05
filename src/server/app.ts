@@ -5,13 +5,21 @@ import {
   CATEGORIES,
   CATEGORY_LABELS,
   DEFAULT_ALLOCATIONS,
+  createEmptyCategoryTotals,
+  chinaDate,
   DEFAULT_BASKET,
   isValidDate,
   moneyToCents,
+  nextCalendarMonth,
   type BasketItem,
   type Category,
   type Household,
 } from "../shared/domain";
+import { shoppingSearchTerms } from "../shared/shopping-plan";
+import type { OnlinePriceResult, ShoppingPriceSearch } from "../shared/shopping-prices";
+import { searchPublicShoppingPrices } from "./public-shopping-search";
+import { createTaobaoSearch } from "./taobao-search";
+import { prepareRecurringExpenses, recurringExpenseFromRow } from "./recurring-expenses";
 
 type HouseholdRow = {
   id: string;
@@ -74,9 +82,12 @@ function parseHouseholdSize(value: unknown): number {
   return Number(value);
 }
 
-function parseAllocations(value: unknown): Record<Category, number> {
+function parseAllocations(value: unknown, current: Record<Category, number>): Record<Category, number> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ApiError(400, "分类比例格式不正确");
-  const input = value as Record<string, unknown>;
+  if (!Object.hasOwn(value, "housekeeping") && current.housekeeping > 0) {
+    throw new ApiError(409, "家政预算已更新，请刷新页面后重新保存家庭设置");
+  }
+  const input: Record<string, unknown> = { housekeeping: 0, ...value };
   const entries = CATEGORIES.map(({ id }) => {
     const percent = input[id];
     if (!Number.isInteger(percent) || Number(percent) < 0 || Number(percent) > 100) {
@@ -111,13 +122,14 @@ function parseBasket(value: unknown): BasketItem[] {
 }
 
 function publicHousehold(row: HouseholdRow): Household {
+  const savedAllocations = JSON.parse(row.allocations_json) as Partial<Record<Category, number>>;
   return {
     id: row.id,
     name: row.name,
     memberNames: JSON.parse(row.member_names_json) as string[],
     householdSize: row.household_size,
     defaultMonthlyBudgetCents: row.default_monthly_budget_cents,
-    allocations: JSON.parse(row.allocations_json) as Record<Category, number>,
+    allocations: { ...createEmptyCategoryTotals(), ...savedAllocations },
     basket: JSON.parse(row.basket_json) as BasketItem[],
   };
 }
@@ -176,16 +188,15 @@ function expenseFromRow(row: Record<string, unknown>) {
     date: row.spent_on as string,
     receiptFingerprint: (row.receipt_fingerprint as string | null) ?? null,
     createdAt: row.created_at as string,
+    ...(row.is_recurring === 1 ? { isRecurring: true } : {}),
   };
 }
 
 function monthBounds(month: string): { start: string; end: string } {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const next = monthNumber === 12 ? `${year + 1}-01` : `${year}-${String(monthNumber + 1).padStart(2, "0")}`;
-  return { start: `${month}-01`, end: `${next}-01` };
+  return { start: `${month}-01`, end: `${nextCalendarMonth(month)}-01` };
 }
 
-function parseExpense(value: unknown, household: Household, existing?: Record<string, unknown>) {
+function parseExpenseFields(value: unknown, household: Household) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ApiError(400, "支出数据格式不正确");
   const input = value as Record<string, unknown>;
   const amountCents = moneyToCents(input.amount);
@@ -193,6 +204,21 @@ function parseExpense(value: unknown, household: Household, existing?: Record<st
   if (typeof input.category !== "string" || !categoryIds.has(input.category)) throw new ApiError(400, "请选择有效的支出分类");
   const memberName = textField(input.memberName, "成员", 24);
   if (!household.memberNames.includes(memberName)) throw new ApiError(400, "成员不属于当前家庭");
+  return { input, amountCents, category: input.category as Category, memberName };
+}
+
+function parseRecurringExpense(value: unknown, household: Household) {
+  const { input, amountCents, category, memberName } = parseExpenseFields(value, household);
+  const name = textField(input.name, "固定支出名称", 60);
+  const dayOfMonth = input.dayOfMonth;
+  if (typeof dayOfMonth !== "number" || !Number.isInteger(dayOfMonth) || dayOfMonth < 1 || dayOfMonth > 31) {
+    throw new ApiError(400, "每月记账日须为 1 至 31 的整数");
+  }
+  return { input, name, amountCents, category, memberName, dayOfMonth };
+}
+
+function parseExpense(value: unknown, household: Household, existing?: Record<string, unknown>) {
+  const { input, amountCents, category, memberName } = parseExpenseFields(value, household);
   const date = textField(input.date, "日期", 10);
   if (!isValidDate(date)) throw new ApiError(400, "日期无效");
   const merchant = textField(input.merchant, "商家", 120, true);
@@ -204,7 +230,7 @@ function parseExpense(value: unknown, household: Household, existing?: Record<st
     if (typeof rawFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(rawFingerprint)) throw new ApiError(400, "票据指纹无效");
     receiptFingerprint = rawFingerprint;
   }
-  return { amountCents, category: input.category as Category, memberName, merchant, note, date, receiptFingerprint };
+  return { amountCents, category, memberName, merchant, note, date, receiptFingerprint };
 }
 
 function csvCell(value: unknown): string {
@@ -213,9 +239,15 @@ function csvCell(value: unknown): string {
   return `"${text.replaceAll('"', '""')}"`;
 }
 
-export function createApp(database: Database.Database) {
+export function createApp(
+  database: Database.Database,
+  searchPrices: ShoppingPriceSearch = createTaobaoSearch(process.env) ?? searchPublicShoppingPrices,
+  now = () => new Date(),
+) {
   const app = express();
+  const recurring = prepareRecurringExpenses(database);
   const rateBuckets = new Map<string, number[]>();
+  const shoppingRateBuckets = new Map<string, number[]>();
   app.disable("x-powered-by");
   if (process.env.TRUST_PROXY) app.set("trust proxy", process.env.TRUST_PROXY === "true" ? true : process.env.TRUST_PROXY);
   const requireHttps = process.env.REQUIRE_HTTPS === "true";
@@ -308,6 +340,22 @@ export function createApp(database: Database.Database) {
 
   app.use("/api", requireHousehold(database, rateBuckets));
 
+  app.post("/api/shopping-prices", async (request, response: Response<OnlinePriceResult>) => {
+    const prompt = textField(request.body?.query, "商品名称", 180);
+    const query = shoppingSearchTerms(prompt);
+    if (!query) throw new ApiError(400, "请输入需要查询的商品名称");
+    const household = (request as HouseholdRequest).household!;
+    if (!allowAttempt(shoppingRateBuckets, household.id, 12, 60_000) ||
+        !allowAttempt(shoppingRateBuckets, "all", 24, 60_000)) {
+      throw new ApiError(429, "查价太频繁，请稍后再试", "RATE_LIMITED");
+    }
+    try {
+      response.json({ status: "ok", prices: await searchPrices(query) });
+    } catch {
+      response.status(502).json({ status: "unavailable" });
+    }
+  });
+
   app.get("/api/household", (request, response, next) => {
     try {
       response.json({ household: publicHousehold((request as HouseholdRequest).household!) });
@@ -323,7 +371,7 @@ export function createApp(database: Database.Database) {
       const name = textField(input?.name, "家庭名称", 40);
       const householdSize = parseHouseholdSize(input?.householdSize);
       const memberNames = parseMembers(input?.memberNames, householdSize);
-      const allocations = parseAllocations(input?.allocations);
+      const allocations = parseAllocations(input?.allocations, household.allocations);
       const basket = parseBasket(input?.basket);
       const updateHousehold = database.transaction(() => {
         const referencedMembers = database.prepare("SELECT DISTINCT member_name FROM expenses WHERE household_id = ?")
@@ -333,11 +381,15 @@ export function createApp(database: Database.Database) {
         if (removedMembers.length > 0) {
           throw new ApiError(409, `请先将已有支出记录重新分配，再删除或重命名成员：${removedMembers.join("、")}`);
         }
+        const affectedPlans = recurring.list.all(household.id).filter(({ member_name }) => !memberNames.includes(member_name));
+        if (affectedPlans.length > 0) {
+          throw new ApiError(409, "请先在支出明细中调整固定支出的成员，再删除或重命名成员");
+        }
         database.prepare(`UPDATE households SET name = ?, member_names_json = ?, household_size = ?, allocations_json = ?, basket_json = ? WHERE id = ?`)
           .run(name, JSON.stringify(memberNames), householdSize, JSON.stringify(allocations), JSON.stringify(basket), household.id);
         return database.prepare("SELECT * FROM households WHERE id = ?").get(household.id) as HouseholdRow;
       });
-      const row = updateHousehold();
+      const row = updateHousehold.immediate();
       response.json({ household: publicHousehold(row) });
     } catch (error) {
       next(error);
@@ -361,9 +413,13 @@ export function createApp(database: Database.Database) {
       const month = parseMonth(request.query.month);
       const household = (request as HouseholdRequest).household!;
       const { start, end } = monthBounds(month);
+      recurring.sync(household.id, now());
       const rows = database.prepare(`SELECT * FROM expenses WHERE household_id = ? AND spent_on >= ? AND spent_on < ?
         ORDER BY spent_on DESC, created_at DESC`).all(household.id, start, end) as Record<string, unknown>[];
-      response.json({ expenses: rows.map(expenseFromRow) });
+      response.json({
+        expenses: rows.map(expenseFromRow),
+        recurringExpenses: recurring.list.all(household.id).map(recurringExpenseFromRow),
+      });
     } catch (error) {
       next(error);
     }
@@ -374,10 +430,11 @@ export function createApp(database: Database.Database) {
       const month = parseMonth(request.query.month);
       const household = (request as HouseholdRequest).household!;
       const { start, end } = monthBounds(month);
+      recurring.sync(household.id, now());
       const expenses = database.prepare(`SELECT * FROM expenses WHERE household_id = ? AND spent_on >= ? AND spent_on < ?
         ORDER BY spent_on DESC, created_at DESC`).all(household.id, start, end) as Record<string, unknown>[];
       const totalCents = expenses.reduce((sum, row) => sum + (row.amount_cents as number), 0);
-      const categoryTotals = Object.fromEntries(CATEGORIES.map(({ id }) => [id, 0])) as Record<Category, number>;
+      const categoryTotals = createEmptyCategoryTotals();
       const memberTotals = new Map<string, number>();
       for (const row of expenses) {
         const category = row.category as Category;
@@ -403,6 +460,60 @@ export function createApp(database: Database.Database) {
     } catch (error) {
       next(error);
     }
+  });
+
+  app.post("/api/recurring-expenses", (request, response) => {
+    const household = publicHousehold((request as HouseholdRequest).household!);
+    const { input, name, amountCents, category, memberName, dayOfMonth } = parseRecurringExpense(request.body, household);
+    const id = input.id;
+    if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) {
+      throw new ApiError(400, "固定支出编号无效");
+    }
+    const startMonth = parseMonth(input.startMonth);
+    const time = now();
+    const { plan, created } = database.transaction(() => {
+      const existing = recurring.find.get(household.id, id);
+      if (existing) {
+        recurring.sync(household.id, time);
+        return { plan: recurring.find.get(household.id, id)!, created: false };
+      }
+      if (startMonth < chinaDate(time).slice(0, 7)) throw new ApiError(400, "首次记账月份不能早于本月");
+      const insertion = database.prepare(`INSERT INTO recurring_expenses
+        (id, household_id, name, amount_cents, category, member_name, day_of_month, next_month)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+        .run(id, household.id, name, amountCents, category, memberName, dayOfMonth, startMonth);
+      if (!insertion.changes) throw new ApiError(409, "无法新增此项，请取消后重新添加");
+      recurring.sync(household.id, time);
+      return { plan: recurring.find.get(household.id, id)!, created: true };
+    }).immediate();
+    response.status(created ? 201 : 200).json({ recurringExpense: recurringExpenseFromRow(plan) });
+  });
+
+  app.put("/api/recurring-expenses/:id", (request, response) => {
+    const household = publicHousehold((request as HouseholdRequest).household!);
+    const { name, amountCents, category, memberName, dayOfMonth } = parseRecurringExpense(request.body, household);
+    const { id } = request.params;
+    const time = now();
+    const plan = database.transaction(() => {
+      if (!recurring.find.get(household.id, id)) throw new ApiError(404, "固定支出不存在或已停止");
+      recurring.sync(household.id, time);
+      database.prepare(`UPDATE recurring_expenses SET name = ?, amount_cents = ?, category = ?, member_name = ?, day_of_month = ?
+        WHERE household_id = ? AND id = ?`).run(name, amountCents, category, memberName, dayOfMonth, household.id, id);
+      recurring.sync(household.id, time);
+      return recurring.find.get(household.id, id)!;
+    }).immediate();
+    response.json({ recurringExpense: recurringExpenseFromRow(plan) });
+  });
+
+  app.delete("/api/recurring-expenses/:id", (request, response) => {
+    const household = (request as HouseholdRequest).household!;
+    database.transaction(() => {
+      if (!recurring.find.get(household.id, request.params.id)) return;
+      recurring.sync(household.id, now());
+      database.prepare("UPDATE recurring_expenses SET stopped = 1 WHERE household_id = ? AND id = ?")
+        .run(household.id, request.params.id);
+    }).immediate();
+    response.status(204).end();
   });
 
   app.put("/api/budgets/:month", (request, response, next) => {
@@ -485,6 +596,7 @@ export function createApp(database: Database.Database) {
   app.get("/api/export.csv", (request, response, next) => {
     try {
       const household = (request as HouseholdRequest).household!;
+      recurring.sync(household.id, now());
       const rows = database.prepare("SELECT * FROM expenses WHERE household_id = ? ORDER BY spent_on DESC, created_at DESC")
         .all(household.id) as Record<string, unknown>[];
       const headings = ["日期", "金额（元）", "分类", "成员", "商家", "备注"];

@@ -131,6 +131,8 @@ export function classifyExpenseText(text: string): {
   const withoutPetCafe = normalized.replace(/宠物\s*(?:友好\s*的?\s*)?咖啡[馆店]/g, " ");
   const categoryText = groceryMerchants
     .reduce((text, name) => text.replaceAll(name, " "), withoutPetCafe)
+    // A worker mentioned before a purchase is its recipient or buyer.
+    .replace(/(?:住家阿姨|育儿嫂|育婴师|钟点工|小时工|保姆|月嫂|保洁)(?:阿姨)?\s*(?=买|购买|代购)/g, " ")
     .replace(/交通(?=路|街|巷|大道)/g, " ");
   let best: { category: Category; keyword: string; score: number } | null = null;
   for (const rule of KEYWORD_RULES) {

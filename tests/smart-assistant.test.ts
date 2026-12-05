@@ -66,6 +66,26 @@ test("domestic services have their own category in quick entry and receipt sugge
   assert.equal(parseNaturalExpense("婚礼随礼 800元").category, "gifts");
 });
 
+test("purchases for domestic workers use the purchased item's category", () => {
+  const purchases = [
+    ["给住家阿姨买大米 50元", "groceries"],
+    ["为育儿嫂购买牛奶 30元", "groceries"],
+    ["帮钟点工买鸡蛋 20元", "groceries"],
+    ["给小时工买纸巾 20元", "household"],
+    ["给育婴师买奶粉 300元", "childcare"],
+    ["给保洁阿姨买拖把 30元", "household"],
+    ["给月嫂买衣服 200元", "clothing"],
+    ["给保姆买耳机 100元", "electronics"],
+  ] as const;
+  for (const [text, category] of purchases) {
+    assert.equal(parseNaturalExpense(text).category, category, text);
+    assert.equal(inferReceiptDetails(`${text}\n实付金额 50元`).category, category, text);
+  }
+  for (const text of ["住家阿姨工资 6500元", "付小时工 150元", "请钟点工清洗空调 200元"]) {
+    assert.equal(parseNaturalExpense(text).category, "housekeeping", text);
+  }
+});
+
 test("specific items take precedence over mixed-product supermarket names", () => {
   assert.equal(parseNaturalExpense("在沃尔玛买洗衣机 2600").category, "electronics");
   assert.equal(classifyExpenseText("永辉超市买猫粮").category, "pets");
